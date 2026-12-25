@@ -94,13 +94,26 @@ class GeminiClient:
         contents: list[types.Content],
         temperature: float = 0.4,
         max_output_tokens: int = 1024,
+        response_mime_type: str | None = None,
+        response_schema: Any | None = None,
     ) -> GeminiReply:
         """Generate one reply.
 
         Makes one API attempt. A Gemini 503 gets one more attempt after a
-        short backoff. Other errors are not retried.
+        short backoff. Other errors are not retried. Optional
+        `response_mime_type` and `response_schema` enable structured JSON
+        replies.
         """
         client = self._get_sdk_client()
+        config_kwargs: dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": temperature,
+            "max_output_tokens": max_output_tokens,
+        }
+        if response_mime_type is not None:
+            config_kwargs["response_mime_type"] = response_mime_type
+        if response_schema is not None:
+            config_kwargs["response_schema"] = response_schema
         attempt = 0
         while True:
             attempt += 1
@@ -109,11 +122,7 @@ class GeminiClient:
                 response = client.models.generate_content(
                     model=self.model,
                     contents=contents,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction,
-                        temperature=temperature,
-                        max_output_tokens=max_output_tokens,
-                    ),
+                    config=types.GenerateContentConfig(**config_kwargs),
                 )
                 break
             except errors.APIError as exc:
