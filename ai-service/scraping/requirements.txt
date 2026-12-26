@@ -3,3 +3,4 @@ beautifulsoup4>=4.12
 lxml>=5.2
 pydantic[email]>=2.7
 pymongo>=4.7
+psycopg[binary]
