@@ -5,6 +5,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
@@ -16,35 +17,73 @@ from schemas import ProfessorRecord, ScrapeRunManifest
 
 BASE_DIR = Path(__file__).resolve().parent
 SOURCES_PATH = BASE_DIR / "sources.json"
-OUT_JSONL = BASE_DIR / "fixtures" / "professors_pilot_seed.jsonl"
+OUT_JSONL = BASE_DIR / "fixtures" / "professors_live_run.jsonl"
 
 
-def fetch_html(client: httpx.Client, url: str) -> str:
-    resp = client.get(url)
-    resp.raise_for_status()
-    return resp.text
+def fetch_html(client: httpx.Client, fallback_insecure_client: httpx.Client, url: str) -> str:
+    try:
+        resp = client.get(url)
+        resp.raise_for_status()
+        return resp.text
+    except httpx.ConnectError as exc:
+        if "CERTIFICATE_VERIFY_FAILED" in str(exc) and os.getenv("SCRAPE_ALLOW_INSECURE_SSL") == "1":
+            resp = fallback_insecure_client.get(url)
+            resp.raise_for_status()
+            return resp.text
+        raise
 
 
 def parse_directory_links(html: str, source: dict) -> list[ProfessorRecord]:
-    """Generic safe baseline extractor; override per institute for exact selectors."""
+    """Baseline extractor with fallback heading/link scan for non-standard layouts."""
     soup = BeautifulSoup(html, "lxml")
     records: list[ProfessorRecord] = []
+    seen_names: set[str] = set()
 
-    for card in soup.select("article, .faculty-card, .views-row, tr"):
-        text = " ".join(card.get_text(" ", strip=True).split())
-        if len(text) < 10 or len(text) > 1200:
+    candidates = soup.select("article, .faculty-card, .views-row, tr, .card, .profile")
+    if not candidates:
+        candidates = soup.select("h2, h3, h4, li")
+
+    for node in candidates:
+        text = " ".join(node.get_text(" ", strip=True).split())
+        if len(text) < 6 or len(text) > 1400:
             continue
 
-        link = card.find("a", href=True)
-        name_el = card.find(["h2", "h3", "h4", "strong"])
-        if not name_el:
+        name_el = node if node.name in {"h2", "h3", "h4"} else node.find(["h2", "h3", "h4", "strong"])
+        raw_name = name_el.get_text(" ", strip=True) if name_el else ""
+        full_name = " ".join(raw_name.split())
+
+        lower_name = full_name.lower()
+        if (
+            len(full_name) < 3
+            or len(full_name) > 80
+            or any(
+                bad in lower_name
+                for bad in [
+                    "faculty",
+                    "department",
+                    "search",
+                    "home",
+                    "contact",
+                    "publications",
+                    "courses",
+                    "login",
+                    "privacy",
+                ]
+            )
+        ):
             continue
 
-        full_name = name_el.get_text(" ", strip=True)
-        if len(full_name) < 3 or any(bad in full_name.lower() for bad in ["faculty", "department", "search"]):
+        if lower_name in seen_names:
             continue
+        seen_names.add(lower_name)
 
-        profile_url = link["href"] if link and link["href"].startswith("http") else source["source_url"]
+        link = node.find("a", href=True) if node.name not in {"a"} else node
+        profile_url = (
+            urljoin(source["source_url"], link["href"])
+            if link and link.get("href") and not link["href"].startswith(("mailto:", "javascript:", "#"))
+            else source["source_url"]
+        )
+
         tracks = infer_tracks(source["department_raw"], [text])
         raw_hash = make_raw_hash(text)
         source_key = make_source_key(
@@ -90,16 +129,16 @@ def main() -> None:
     errors: list[dict] = []
     fetched_count = 0
 
-    with httpx.Client(
-        headers={"User-Agent": os.getenv("SCRAPE_USER_AGENT", DEFAULT_USER_AGENT)},
-        timeout=REQUEST_TIMEOUT_SECONDS,
-        follow_redirects=True,
-    ) as client:
+    headers = {"User-Agent": os.getenv("SCRAPE_USER_AGENT", DEFAULT_USER_AGENT)}
+    with (
+        httpx.Client(headers=headers, timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=True, verify=True) as client,
+        httpx.Client(headers=headers, timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=True, verify=False) as insecure_client,
+    ):
         for src in sources:
             if src.get("status") != "verified":
                 continue
             try:
-                html = fetch_html(client, src["source_url"])
+                html = fetch_html(client, insecure_client, src["source_url"])
                 fetched_count += 1
                 for rec in parse_directory_links(html, src):
                     all_records[rec.source_key] = rec.model_dump(mode="json")
@@ -128,7 +167,7 @@ def main() -> None:
         summary = upsert_professors(mongo_uri, db_name, list(all_records.values()), manifest)
         print("MongoDB upsert:", summary)
     else:
-        print(f"Dry-run complete: {len(all_records)} records written to {OUT_JSONL}")
+        print(f"Dry-run complete: {len(all_records)} records written to {OUT_JSONL} (errors: {len(errors)})")
 
 
 if __name__ == "__main__":
