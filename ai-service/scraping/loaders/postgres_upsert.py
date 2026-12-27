@@ -15,7 +15,7 @@ def upsert_professors_pg(
     """Idempotently upsert professor records into PostgreSQL using source_key."""
     conn_str = database_url or os.environ["DATABASE_URL"]
     if not records:
-        return {"attempted": 0, "upserted": 0}
+        return {"attempted": 0}
 
     sql = """
     INSERT INTO professors (
@@ -52,7 +52,7 @@ def upsert_professors_pg(
     )
     ON CONFLICT (source_key) DO UPDATE SET
         full_name = EXCLUDED.full_name,
-        designation = EXCLUDED.designation,
+        designation = COALESCE(EXCLUDED.designation, professors.designation),
         institution = EXCLUDED.institution,
         institution_short = EXCLUDED.institution_short,
         institution_type = EXCLUDED.institution_type,
@@ -60,12 +60,15 @@ def upsert_professors_pg(
         country = EXCLUDED.country,
         department_raw = EXCLUDED.department_raw,
         tracks = EXCLUDED.tracks,
-        research_areas = EXCLUDED.research_areas,
-        lab_name = EXCLUDED.lab_name,
-        email = EXCLUDED.email,
-        profile_url = EXCLUDED.profile_url,
-        scholar_or_dblp_url = EXCLUDED.scholar_or_dblp_url,
-        accepting_students = EXCLUDED.accepting_students,
+        research_areas = CASE
+            WHEN jsonb_array_length(EXCLUDED.research_areas) > 0 THEN EXCLUDED.research_areas
+            ELSE professors.research_areas
+        END,
+        lab_name = COALESCE(EXCLUDED.lab_name, professors.lab_name),
+        email = COALESCE(EXCLUDED.email, professors.email),
+        profile_url = COALESCE(EXCLUDED.profile_url, professors.profile_url),
+        scholar_or_dblp_url = COALESCE(EXCLUDED.scholar_or_dblp_url, professors.scholar_or_dblp_url),
+        accepting_students = COALESCE(EXCLUDED.accepting_students, professors.accepting_students),
         embedding_text = EXCLUDED.embedding_text,
         source = EXCLUDED.source,
         source_url = EXCLUDED.source_url,
@@ -78,9 +81,27 @@ def upsert_professors_pg(
 
     params = [
         {
-            **rec,
-            "tracks": Jsonb(rec.get("tracks", [])),
-            "research_areas": Jsonb(rec.get("research_areas", [])),
+            "source_key": rec["source_key"],
+            "full_name": rec.get("full_name"),
+            "designation": rec.get("designation"),
+            "institution": rec.get("institution"),
+            "institution_short": rec.get("institution_short"),
+            "institution_type": rec.get("institution_type"),
+            "state_or_city": rec.get("state_or_city"),
+            "country": rec.get("country", "India"),
+            "department_raw": rec.get("department_raw"),
+            "tracks": Jsonb(rec.get("tracks") or []),
+            "research_areas": Jsonb(rec.get("research_areas") or []),
+            "lab_name": rec.get("lab_name"),
+            "email": rec.get("email"),
+            "profile_url": rec.get("profile_url"),
+            "scholar_or_dblp_url": rec.get("scholar_or_dblp_url"),
+            "accepting_students": rec.get("accepting_students"),
+            "embedding_text": rec.get("embedding_text"),
+            "source": rec.get("source", "web_scrape"),
+            "source_url": rec.get("source_url"),
+            "raw_hash": rec.get("raw_hash"),
+            "status": rec.get("status", "active"),
             "payload": Jsonb(rec),
         }
         for rec in records
