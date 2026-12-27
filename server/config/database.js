@@ -1,13 +1,9 @@
-const mongoose = require('mongoose');
+const { Pool } = require('pg');
+const { databaseUrl } = require('./env');
 
-async function connectDatabase() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error('MONGODB_URI is not configured');
-  }
+const pool = new Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
 
-  await mongoose.connect(uri);
-  console.log('Database connected');
-}
+// Without this handler, a dropped idle connection would crash the process.
+pool.on('error', (error) => console.error('Idle database connection failed:', error.message));
 
-module.exports = connectDatabase;
+module.exports = pool;

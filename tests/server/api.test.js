@@ -1,0 +1,279 @@
+// Runs the real API against a throwaway database and a stand-in AI service.
+// Needs TEST_DATABASE_URL, with "test" in the database name because the tables are emptied.
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { after, before, beforeEach, test } = require('node:test');
+
+const databaseUrl = process.env.TEST_DATABASE_URL || '';
+if (!databaseUrl || !new URL(databaseUrl).pathname.includes('test')) {
+  throw new Error('Set TEST_DATABASE_URL to a database with "test" in its name.');
+}
+
+const PASSWORD = 'correct horse battery';
+const AI_KEY = 'internal-test-key';
+let api;
+let pool;
+let server;
+let aiServer;
+let aiReply;
+let aiRequests;
+
+async function call(method, path, { token, body, raw } = {}) {
+  const response = await fetch(`${api}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
+    body: raw ?? (body && JSON.stringify(body)),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+async function signUp(email = 'asha@example.com', extra = {}) {
+  const { status, body } = await call('POST', '/api/auth/register', {
+    body: { name: 'Asha Verma', email, password: PASSWORD, ...extra },
+  });
+  assert.equal(status, 201, JSON.stringify(body));
+  return body.data;
+}
+
+async function addProfessor(id, fields = {}) {
+  const row = { full_name: `Dr. ${id}`, institution_short: 'NITT', tracks: ['CSE'], research_areas: [], status: 'verified', ...fields };
+  await pool.query(
+    `INSERT INTO professors (source_key, full_name, institution, institution_short, tracks, research_areas, status, payload)
+     VALUES ($1, $2, 'NIT', $3, $4, $5, $6, '{"private":true}')`,
+    [id, row.full_name, row.institution_short, JSON.stringify(row.tracks), JSON.stringify(row.research_areas), row.status]
+  );
+}
+
+const ids = (response) => response.body.data.map((professor) => professor.id);
+
+before(async () => {
+  aiServer = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      aiRequests.push({ path: req.url, key: req.headers['x-internal-key'], body: JSON.parse(body) });
+      const reply = typeof aiReply === 'function' ? aiReply() : aiReply;
+      res.writeHead(reply.status, { 'Content-Type': 'application/json' });
+      res.end(reply.raw ?? JSON.stringify(reply.body));
+    });
+  });
+  await new Promise((resolve) => aiServer.listen(0, resolve));
+
+  Object.assign(process.env, {
+    DATABASE_URL: databaseUrl,
+    JWT_SECRET: 'test-secret-that-is-long-enough-to-use',
+    AI_SERVICE_URL: `http://127.0.0.1:${aiServer.address().port}`,
+    AI_SERVICE_KEY: AI_KEY,
+    AI_SERVICE_TIMEOUT_SECONDS: '5',
+    AUTH_RATE_LIMIT: '1000',
+    AI_RATE_LIMIT: '4',
+  });
+  pool = require('../../server/config/database');
+  const app = require('../../server/app');
+  await new Promise((resolve) => (server = app.listen(0, resolve)));
+  api = `http://127.0.0.1:${server.address().port}`;
+});
+
+beforeEach(async () => {
+  await pool.query('TRUNCATE users, professors, scrape_runs');
+  aiRequests = [];
+  aiReply = { status: 200, body: {} };
+});
+
+after(async () => {
+  server?.close();
+  aiServer?.close();
+  await pool?.end();
+});
+
+test('register, log in and read the profile', async () => {
+  const { user } = await signUp('Asha@Example.com');
+  const login = await call('POST', '/api/auth/login', { body: { email: 'ASHA@example.com', password: PASSWORD } });
+  assert.equal(login.status, 200);
+
+  const me = await call('GET', '/api/users/me', { token: login.body.data.token });
+  assert.equal(me.status, 200);
+  assert.deepEqual(me.body.data, user);
+  assert.deepEqual(Object.keys(user), [
+    'id', 'name', 'email', 'role', 'academic_year', 'course_or_department', 'technical_skills',
+    'previous_projects', 'research_interests', 'previous_research_experience', 'target_goal',
+    'target_goal_details', 'available_time', 'created_at', 'updated_at',
+  ]);
+  assert.equal(user.email, 'asha@example.com');
+  assert.equal(user.role, 'student');
+  assert.deepEqual(user.technical_skills, []);
+});
+
+test('rejects bad sign-ups and logins', async () => {
+  await signUp();
+  const duplicate = await call('POST', '/api/auth/register', {
+    body: { name: 'B', email: 'ASHA@example.com', password: PASSWORD },
+  });
+  assert.deepEqual([duplicate.status, duplicate.body.code], [409, 'email_taken']);
+
+  const invalid = [
+    { name: 'B', email: 'nope', password: PASSWORD },
+    { name: 'B', email: 'b@example.com', password: 'short' },
+    { name: 'B', email: 'b@example.com', password: 'é'.repeat(40) },
+    { name: ' ', email: 'b@example.com', password: PASSWORD },
+    { name: 'B', email: 'b@example.com', password: PASSWORD, role: 'admin' },
+  ];
+  for (const body of invalid) {
+    const response = await call('POST', '/api/auth/register', { body });
+    assert.deepEqual([response.status, response.body.code], [400, 'validation_error']);
+  }
+
+  for (const body of [
+    { email: 'asha@example.com', password: 'wrong password' },
+    { email: 'nobody@example.com', password: PASSWORD },
+  ]) {
+    const response = await call('POST', '/api/auth/login', { body });
+    assert.deepEqual([response.status, response.body.code], [401, 'invalid_credentials']);
+  }
+});
+
+test('protected routes need a valid token of an existing user', async () => {
+  const jwt = require('../../server/node_modules/jsonwebtoken');
+  const { token, user } = await signUp();
+  const expired = jwt.sign({}, process.env.JWT_SECRET, { subject: user.id, expiresIn: -1 });
+  const forged = jwt.sign({}, 'some-other-secret', { subject: user.id });
+
+  for (const bad of [undefined, 'garbage', expired, forged]) {
+    const response = await call('GET', '/api/users/me', { token: bad });
+    assert.deepEqual([response.status, response.body.code], [401, 'unauthorized']);
+  }
+  for (const [method, path] of [
+    ['PATCH', '/api/users/me'], ['GET', '/api/professors'], ['GET', '/api/professors/x'],
+    ['POST', '/api/ai/chat'], ['POST', '/api/ai/roadmap'], ['POST', '/api/ai/match'],
+  ]) {
+    assert.equal((await call(method, path)).status, 401, `${method} ${path}`);
+  }
+  await pool.query('DELETE FROM users');
+  assert.equal((await call('GET', '/api/users/me', { token })).status, 401);
+});
+
+test('updates only the fields that are sent', async () => {
+  const { token } = await signUp();
+  const update = (body) => call('PATCH', '/api/users/me', { token, body });
+
+  const first = await update({ technical_skills: ['Python', ' python ', '', 'C++'], target_goal: 'research_internship', academic_year: '2nd year' });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body.data.technical_skills, ['Python', 'C++']);
+
+  const second = await update({ academic_year: null });
+  assert.equal(second.body.data.academic_year, null);
+  assert.equal(second.body.data.target_goal, 'research_internship');
+
+  for (const body of [{}, { email: 'x@example.com' }, { role: 'professor' }, { target_goal: 'fame' }, { name: null }, { academic_year: 'a\0b' }]) {
+    assert.equal((await update(body)).status, 400, JSON.stringify(body));
+  }
+});
+
+test('lists, filters, searches and pages professors', async () => {
+  const { token } = await signUp();
+  await addProfessor('sha256:a', { full_name: 'Dr. Anu', tracks: ['AI_ML', 'CSE'], research_areas: ['Computer vision'] });
+  await addProfessor('sha256:b', { full_name: 'Dr. Bela', institution_short: 'IITK' });
+  await addProfessor('sha256:c', { full_name: 'Dr. 100% Chitra', tracks: ['ECE_EE'] });
+  await addProfessor('sha256:d', { full_name: 'Dr. Old', status: 'stale' });
+  const list = (query) => call('GET', `/api/professors${query}`, { token });
+
+  const all = await list('');
+  assert.deepEqual(ids(all), ['sha256:c', 'sha256:a', 'sha256:b']);
+  assert.deepEqual([all.body.page, all.body.limit, all.body.total], [1, 20, 3]);
+  assert.equal('payload' in all.body.data[0], false);
+
+  assert.deepEqual(ids(await list('?track=AI_ML')), ['sha256:a']);
+  assert.deepEqual(ids(await list('?institution=iitk')), ['sha256:b']);
+  assert.deepEqual(ids(await list('?q=VISION')), ['sha256:a']);
+  assert.deepEqual(ids(await list('?q=bela')), ['sha256:b']);
+  assert.deepEqual(ids(await list('?q=%25')), ['sha256:c']);
+  assert.deepEqual(ids(await list('?track=CSE&institution=NITT')), ['sha256:a']);
+  const page = await list('?page=2&limit=2');
+  assert.deepEqual([ids(page), page.body.total], [['sha256:b'], 3]);
+  for (const query of ['?track=AI/ML', '?limit=101', '?page=0', '?page=x']) {
+    assert.equal((await list(query)).status, 400, query);
+  }
+
+  const one = await call('GET', `/api/professors/${encodeURIComponent('sha256:a')}`, { token });
+  assert.equal(one.body.data.full_name, 'Dr. Anu');
+  assert.equal((await call('GET', '/api/professors/sha256:d', { token })).status, 404);
+});
+
+test('roadmap sends the nine profile fields and the internal key', async () => {
+  const { token } = await signUp();
+  const empty = await call('POST', '/api/ai/roadmap', { token });
+  assert.deepEqual([empty.status, empty.body.code], [400, 'profile_incomplete']);
+  assert.equal(aiRequests.length, 0);
+
+  await call('PATCH', '/api/users/me', { token, body: { research_interests: ['Robotics'] } });
+  aiReply = { status: 200, body: { profile_summary: 'ok' } };
+  const response = await call('POST', '/api/ai/roadmap', { token });
+  assert.deepEqual(response.body, { data: { profile_summary: 'ok' } });
+  assert.equal(aiRequests[0].path, '/ai/roadmap');
+  assert.equal(aiRequests[0].key, AI_KEY);
+  assert.deepEqual(aiRequests[0].body, {
+    academic_year: null, course_or_department: null, technical_skills: [], previous_projects: [],
+    research_interests: ['Robotics'], previous_research_experience: null, target_goal: null,
+    target_goal_details: null, available_time: null,
+  });
+});
+
+test('match filters in the database, then ranks what the AI returns', async () => {
+  const { token } = await signUp();
+  await call('PATCH', '/api/users/me', { token, body: { research_interests: ['Vision'] } });
+  await addProfessor('sha256:a', { tracks: ['AI_ML'] });
+  await addProfessor('sha256:b', { tracks: ['AI_ML'] });
+  await addProfessor('sha256:c');
+  aiReply = {
+    status: 200,
+    body: [
+      { professor_id: 'sha256:a', score: 40, reason: 'ok' },
+      { professor_id: 'sha256:b', score: 90, reason: 'great' },
+      { professor_id: 'sha256:b', score: 10, reason: 'repeat' },
+      { professor_id: 'sha256:invented', score: 99, reason: 'made up' },
+    ],
+  };
+  const response = await call('POST', '/api/ai/match', { token, body: { track: 'AI_ML' } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.data.map((m) => [m.professor_id, m.score, m.professor.id]), [
+    ['sha256:b', 90, 'sha256:b'], ['sha256:a', 40, 'sha256:a'],
+  ]);
+  assert.deepEqual(aiRequests[0].body.professors.map((p) => p.id), ['sha256:a', 'sha256:b']);
+
+  const none = await call('POST', '/api/ai/match', { token, body: { track: 'ECE_EE' } });
+  assert.deepEqual([none.body, aiRequests.length], [{ data: [] }, 1]);
+
+  aiReply = { status: 200, body: { wrong: 'shape' } };
+  const wrong = await call('POST', '/api/ai/match', { token, body: {} });
+  assert.deepEqual([wrong.status, wrong.body.code], [502, 'ai_bad_response']);
+});
+
+test('translates AI service failures', async () => {
+  const cases = [
+    [{ status: 429, body: { code: 'ai_quota_exceeded', detail: 'Quota.' } }, 429, 'ai_quota_exceeded'],
+    [{ status: 404, body: { detail: 'Not Found' } }, 501, 'ai_feature_unavailable'],
+    [{ status: 401, body: { code: 'bad_key', detail: 'Bad key.' } }, 502, 'ai_bad_response'],
+    [{ status: 422, body: { detail: [{ msg: 'bad' }] } }, 502, 'ai_bad_response'],
+  ];
+  const { token } = await signUp();
+  for (const [reply, status, code] of cases) {
+    aiReply = reply;
+    const response = await call('POST', '/api/ai/chat', { token, body: { message: 'Hi' } });
+    assert.deepEqual([response.status, response.body.code], [status, code]);
+  }
+  // The fifth request is over AI_RATE_LIMIT, and another user is not affected.
+  const limited = await call('POST', '/api/ai/chat', { token, body: { message: 'Hi' } });
+  assert.deepEqual([limited.status, limited.body.code], [429, 'rate_limited']);
+
+  aiReply = { status: 200, raw: '<html>' };
+  const other = await signUp('other@example.com');
+  const html = await call('POST', '/api/ai/chat', { token: other.token, body: { message: 'Hi' } });
+  assert.deepEqual([html.status, html.body.code], [502, 'ai_bad_response']);
+});
+
+test('returns JSON errors for bad JSON and unknown routes', async () => {
+  const badJson = await call('POST', '/api/auth/login', { raw: '{oops' });
+  assert.deepEqual([badJson.status, badJson.body.code], [400, 'invalid_json']);
+  const missing = await call('GET', '/api/nothing');
+  assert.deepEqual([missing.status, missing.body.code], [404, 'not_found']);
+});
