@@ -1,0 +1,42 @@
+[
+  { "institution_short": "IITD", "institution": "IIT Delhi", "track_hint": "CSE", "status": "verified", "source_url": "https://www.cse.iitd.ac.in/faculty.php" },
+  { "institution_short": "IITB", "institution": "IIT Bombay", "track_hint": "CSE", "status": "js_shell", "source_url": "https://www.cse.iitb.ac.in/people/faculty" },
+  { "institution_short": "IITH", "institution": "IIT Hyderabad", "track_hint": "CSE", "status": "verified", "source_url": "https://cse.iith.ac.in/people/faculty.html" },
+  { "institution_short": "IITM", "institution": "IIT Madras", "track_hint": "CSE", "status": "verified", "source_url": "https://www.cse.iitm.ac.in/outerfaculty.php" },
+  { "institution_short": "IITK", "institution": "IIT Kanpur", "track_hint": "CSE", "status": "verified", "source_url": "https://www.cse.iitk.ac.in/pages/Faculty.html" },
+  { "institution_short": "IISc", "institution": "IISc Bengaluru", "track_hint": "AI_ML", "status": "verified", "source_url": "https://www.csa.iisc.ac.in/people-all/faculty/" },
+  { "institution_short": "IIITD", "institution": "IIIT Delhi", "track_hint": "CSE", "status": "soft_404", "source_url": "https://www.iiitd.ac.in/faculty" },
+  { "institution_short": "NITT", "institution": "NIT Tiruchirappalli", "track_hint": "CSE", "status": "verified", "source_url": "https://www.nitt.edu/home/academics/departments/cse/faculty/" },
+  { "institution_short": "NITW", "institution": "NIT Warangal", "track_hint": "CSE", "status": "verified", "source_url": "https://www.nitw.ac.in/cse/people/?q=&ou=6&category=FACULTY&faculty_type=REGULAR" },
+
+  { "institution_short": "IITG", "institution": "IIT Guwahati", "track_hint": "CSE", "status": "verified", "source_url": "https://www.iitg.ac.in/cse/" },
+  { "institution_short": "IITR", "institution": "IIT Roorkee", "track_hint": "CSE", "status": "verified", "source_url": "https://iitr.ac.in/Departments/Computer%20Science%20and%20Engineering%20Department/People/Faculty/index.html" },
+  { "institution_short": "IITKGP", "institution": "IIT Kharagpur", "track_hint": "CSE", "status": "verified", "source_url": "https://cse.iitkgp.ac.in/?faculty.html" },
+  { "institution_short": "IIITH", "institution": "IIIT Hyderabad", "track_hint": "AI_ML", "status": "verified", "source_url": "https://www.iiit.ac.in/people/faculty/" },
+  { "institution_short": "IITJ", "institution": "IIT Jodhpur", "track_hint": "AI_ML", "status": "verified", "source_url": "https://www.iitj.ac.in/People/List?dept=computer-science-engineering&c=f3e9fe15-3a79-42e6-aef0-2a369782c302" },
+  { "institution_short": "IITGN", "institution": "IIT Gandhinagar", "track_hint": "CSE", "status": "js_shell", "source_url": "https://cse.iitgn.ac.in/people/faculty/" },
+  { "institution_short": "IITP", "institution": "IIT Patna", "track_hint": "CSE", "status": "verified", "source_url": "https://www.iitp.ac.in/departments/computer-science-engineering/faculty" },
+  { "institution_short": "IITBBS", "institution": "IIT Bhubaneswar", "track_hint": "CSE", "status": "verified", "source_url": "https://www.iitbbs.ac.in/faculty-list.php?dept=scs" },
+  { "institution_short": "IITI", "institution": "IIT Indore", "track_hint": "CSE", "status": "verified", "source_url": "https://cse.iiti.ac.in/people/faculty/" },
+  { "institution_short": "IITMD", "institution": "IIT Mandi", "track_hint": "CSE", "status": "js_shell", "source_url": "https://faculty.iitmandi.ac.in/" },
+
+  { "institution_short": "NITK", "institution": "NIT Karnataka Surathkal", "track_hint": "CSE", "status": "verified", "source_url": "https://cse.nitk.ac.in/people" },
+  { "institution_short": "NITC", "institution": "NIT Calicut", "track_hint": "CSE", "status": "verified", "source_url": "https://cse.nitc.ac.in/faculty" },
+  { "institution_short": "MNIT", "institution": "MNIT Jaipur", "track_hint": "CSE", "status": "verified", "source_url": "https://www.mnit.ac.in/dept_cse/" },
+  { "institution_short": "VNIT", "institution": "VNIT Nagpur", "track_hint": "CSE", "status": "verified", "source_url": "https://vnit.ac.in/administration/heads-of-department" },
+  { "institution_short": "MNNIT", "institution": "MNNIT Allahabad", "track_hint": "CSE", "status": "verified", "source_url": "https://www.mnnit.ac.in/department/engineering/csed" },
+
+  { "institution_short": "IIITB", "institution": "IIIT Bangalore", "track_hint": "AI_ML", "status": "verified", "source_url": "https://www.iiitb.ac.in/faculty" },
+  { "institution_short": "DTU", "institution": "Delhi Technological University", "track_hint": "CSE", "status": "verified", "source_url": "https://dtu.ac.in/Web/Departments/CSE/faculty/" },
+  { "institution_short": "NSUT", "institution": "NSUT Delhi", "track_hint": "CSE", "status": "soft_404", "source_url": "https://www.nsut.ac.in/en/department-computer-science-engineering" },
+  { "institution_short": "JU", "institution": "Jadavpur University", "track_hint": "CSE", "status": "soft_404", "source_url": "https://jadavpuruniversity.in/department/computer-science-engineering/" },
+
+  { "institution_short": "NITRKL", "institution": "NIT Rourkela", "track_hint": "ECE_EE", "status": "verified", "source_url": "https://www.nitrkl.ac.in/EC/Faculty/" },
+  { "institution_short": "IIITA", "institution": "IIIT Allahabad", "track_hint": "AI_ML", "status": "verified", "source_url": "https://www.iiita.ac.in/department-information-technology/faculty" },
+  { "institution_short": "COEP", "institution": "COEP Technological University", "track_hint": "CSE", "status": "verified", "source_url": "https://www.coeptech.ac.in/departments/computer-science-and-engineering/" },
+  { "institution_short": "VJTI", "institution": "VJTI Mumbai", "track_hint": "CSE", "status": "verified", "source_url": "https://vjti.ac.in/computer-it/" },
+  { "institution_short": "NITDGP", "institution": "NIT Durgapur", "track_hint": "CSE", "status": "verified", "source_url": "https://nitdgp.ac.in/department/computer-science-engineering/faculty-1" },
+  { "institution_short": "IIITL", "institution": "IIIT Lucknow", "track_hint": "AI_ML", "status": "soft_404", "source_url": "https://iiitl.ac.in/faculty/" },
+  { "institution_short": "PEC", "institution": "PEC Chandigarh", "track_hint": "CSE", "status": "soft_404", "source_url": "https://pec.ac.in/cse/faculty" },
+  { "institution_short": "IGDTUW", "institution": "IGDTUW Delhi", "track_hint": "CSE", "status": "js_shell", "source_url": "https://www.igdtuw.ac.in/departments/computer-science-and-engineering" }
+]
