@@ -153,7 +153,7 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             "accepting_students": None,
             "source": "web_scrape",
             "source_url": base_url,
-            "status": "verified" if source.get("status") == "verified" else "unverified",
+            "status": "active" if source.get("status") == "verified" else "unverified",
             "raw_snippet": text[:600],
         })
         if rec["source_key"] not in seen_keys:
@@ -341,3 +341,73 @@ if __name__ == "__main__":
         f"Rows={len(result)} | Institutions={inst_count} | "
         f"email={with_email} | designation={with_desig} | research_areas={with_areas}"
     )
+
+# --- FIX_SCRAPER_QUALITY_GUARDS ---
+import re as _re
+from bs4 import BeautifulSoup as _BeautifulSoup
+
+try:
+    from .quality_guards import is_valid_faculty_name, normalize_professor_record, sanitize_research_areas
+except ImportError:
+    from quality_guards import is_valid_faculty_name, normalize_professor_record, sanitize_research_areas
+
+
+_BAD_NAME_RE = _re.compile(
+    r"\b(rules|guidelines|dean|deans|office|offices|department|center|centre|lab|laboratory|"
+    r"committee|council|board|senate|library|placement|alumni|admission|admissions|academic|"
+    r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|research|"
+    r"view\s*profile|read\s*more|download|policy|manual|form|portal|directory|overview|"
+    r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright)\b",
+    _re.I,
+)
+_ROLE_ONLY_RE = _re.compile(
+    r"^(?:chair|institute|associate|assistant|visiting|emeritus|adjunct)?\s*"
+    r"(?:professor(?:\s+of\s+practice)?|faculty|head(?:\s+of\s+department)?|hod|dean|director)$",
+    _re.I,
+)
+_HTML_NOISE_RE = _re.compile(r"</?[a-zA-Z0-9]+\s*>?|<|>|&[a-zA-Z]+;")
+
+def _clean_scraper_text(value: str) -> str:
+    if not value:
+        return ""
+    text = _BeautifulSoup(value, "lxml").get_text(" ", strip=True) if "<" in value else value
+    text = _HTML_NOISE_RE.sub(" ", text)
+    return " ".join(text.split()).strip(" .:-;,")
+
+def _is_valid_faculty_name_guarded(name: str, text: str = "") -> bool:
+    cleaned = _clean_scraper_text(name)
+    if not cleaned or len(cleaned) < 4 or len(cleaned) > 80:
+        return False
+    if "&" in cleaned or any(ch.isdigit() for ch in cleaned):
+        return False
+    if not _re.match(r"^[A-Za-z.\s'-]+$", cleaned):
+        return False
+    if _ROLE_ONLY_RE.match(cleaned) or _BAD_NAME_RE.search(cleaned):
+        return False
+    if len(cleaned.split()) < 2:
+        return False
+    name_re = globals().get("NAME_RE")
+    if name_re is not None:
+        return bool(name_re.match(cleaned) or ("professor" in text.lower() and len(cleaned.split()) >= 2))
+    return True
+
+def _sanitize_research_areas_guarded(areas, max_items: int = 12) -> list[str]:
+    if not areas:
+        return []
+    out, seen = [], set()
+    for item in areas:
+        cleaned = _clean_scraper_text(str(item))
+        low = cleaned.lower()
+        if (
+            len(cleaned) < 3
+            or len(cleaned) > 85
+            or low in {"td", "tr", "th", "p", "div", "span", "strong", "and", "etc"}
+            or low.startswith(("http://", "https://", "www."))
+        ):
+            continue
+        if low not in seen:
+            seen.add(low)
+            out.append(cleaned)
+            if len(out) >= max_items:
+                break
+    return out
