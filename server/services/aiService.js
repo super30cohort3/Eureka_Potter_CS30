@@ -4,6 +4,9 @@ const { AI_PROFILE_FIELDS } = require('../models/userModel');
 const ApiError = require('../utils/ApiError');
 const callAi = require('./aiClient');
 
+// The most professors that POST /ai/match accepts in one request.
+const MAX_CANDIDATES = 500;
+
 const matchResults = z.array(
   z.object({ professor_id: z.string(), score: z.number().min(0).max(100), reason: z.string() })
 );
@@ -25,10 +28,11 @@ function createRoadmap(user) {
   return callAi('/ai/roadmap', buildAiProfile(user));
 }
 
-// The database does the filtering; the AI service only ranks what is left.
+// The database does the filtering, the AI service ranks everyone who is left, and
+// limit is applied last so the best matches are never cut off before ranking.
 async function matchProfessors(user, { limit, ...filters }) {
   const profile = buildAiProfile(user);
-  const { professors: candidates } = await professors.search({ ...filters, page: 1, limit });
+  const { professors: candidates } = await professors.search({ ...filters, page: 1, limit: MAX_CANDIDATES });
   if (!candidates.length) return [];
 
   const response = matchResults.safeParse(await callAi('/ai/match', { profile, professors: candidates }));
@@ -44,7 +48,8 @@ async function matchProfessors(user, { limit, ...filters }) {
     .flatMap((result) => {
       const professor = remaining.get(result.professor_id);
       return remaining.delete(result.professor_id) ? [{ ...result, professor }] : [];
-    });
+    })
+    .slice(0, limit);
 }
 
 module.exports = { chat, createRoadmap, matchProfessors };

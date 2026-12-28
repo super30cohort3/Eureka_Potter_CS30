@@ -1,4 +1,4 @@
-const { aiServiceKey, aiServiceUrl, aiTimeoutMs } = require('../config/env');
+const { aiInternalKey, aiServiceUrl, aiTimeoutMs } = require('../config/env');
 const ApiError = require('../utils/ApiError');
 
 // Statuses that the AI service uses for its own errors (services/errors.py).
@@ -12,7 +12,7 @@ async function callAi(path, body) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(aiServiceKey && { 'X-Internal-Key': aiServiceKey }),
+        ...(aiInternalKey && { 'X-Internal-Key': aiInternalKey }),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(aiTimeoutMs),

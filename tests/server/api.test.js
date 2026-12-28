@@ -63,7 +63,7 @@ before(async () => {
     DATABASE_URL: databaseUrl,
     JWT_SECRET: 'test-secret-that-is-long-enough-to-use',
     AI_SERVICE_URL: `http://127.0.0.1:${aiServer.address().port}`,
-    AI_SERVICE_KEY: AI_KEY,
+    AI_INTERNAL_KEY: AI_KEY,
     AI_SERVICE_TIMEOUT_SECONDS: '5',
     AUTH_RATE_LIMIT: '1000',
     AI_RATE_LIMIT: '4',
@@ -240,8 +240,13 @@ test('match filters in the database, then ranks what the AI returns', async () =
   ]);
   assert.deepEqual(aiRequests[0].body.professors.map((p) => p.id), ['sha256:a', 'sha256:b']);
 
+  // The limit applies after ranking, so the best match survives even if it is last by name.
+  const top = await call('POST', '/api/ai/match', { token, body: { track: 'AI_ML', limit: 1 } });
+  assert.deepEqual(top.body.data.map((m) => m.professor_id), ['sha256:b']);
+  assert.equal(aiRequests.at(-1).body.professors.length, 2);
+
   const none = await call('POST', '/api/ai/match', { token, body: { track: 'ECE_EE' } });
-  assert.deepEqual([none.body, aiRequests.length], [{ data: [] }, 1]);
+  assert.deepEqual([none.body, aiRequests.length], [{ data: [] }, 2]);
 
   aiReply = { status: 200, body: { wrong: 'shape' } };
   const wrong = await call('POST', '/api/ai/match', { token, body: {} });

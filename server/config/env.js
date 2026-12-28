@@ -37,7 +37,7 @@ module.exports = {
   // Rate limits need this to see the real client address.
   trustProxy: positiveInt('TRUST_PROXY', 0),
   aiServiceUrl: (process.env.AI_SERVICE_URL || 'http://localhost:8000').replace(/\/+$/, ''),
-  aiServiceKey: (process.env.AI_SERVICE_KEY || '').trim(),
+  aiInternalKey: (process.env.AI_INTERNAL_KEY || '').trim(),
   aiTimeoutMs: positiveInt('AI_SERVICE_TIMEOUT_SECONDS', 90) * 1000,
   authRateLimit: positiveInt('AUTH_RATE_LIMIT', 20),
   aiRateLimit: positiveInt('AI_RATE_LIMIT', 20),
