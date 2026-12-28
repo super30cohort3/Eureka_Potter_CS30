@@ -1,3 +1,3 @@
 # Models
 
-MongoDB/Mongoose schemas and models belong here.
+PostgreSQL queries belong here. Table definitions are in `../database/migrations/`.

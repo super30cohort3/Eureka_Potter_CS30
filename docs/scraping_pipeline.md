@@ -1,7 +1,11 @@
-# Academic data pipeline
+# Eureka Scraping Pipeline (`ai-service/scraping/`)
 
-Document source adapters, collection permissions, normalisation, deduplication,
-validation, provenance, and refresh policies here.
+## Scope
+Pilot faculty coverage across 11 Indian institutions (CSE, AI/ML, ECE/EE):
+IIT Delhi, IIT Bombay, IIT Hyderabad, IIT Madras, IIT Kanpur, IISc Bengaluru,
+IIIT Delhi, IIIT Hyderabad, NIT Trichy, NIT Warangal, MNNIT Allahabad.
 
-Do not assume Google Scholar offers an official public API. Use permitted data
-sources and comply with their terms and technical restrictions.
+## Setup
+```bash
+cd ai-service/scraping
+pip install -r requirements.txt
