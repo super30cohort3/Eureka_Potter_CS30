@@ -2,7 +2,7 @@ const { z } = require('zod');
 const professors = require('../models/professorModel');
 const { AI_PROFILE_FIELDS } = require('../models/userModel');
 const ApiError = require('../utils/ApiError');
-const callAi = require('./aiClient');
+const { callAi } = require('./aiClient');
 
 // The most professors that POST /ai/match accepts in one request.
 const MAX_CANDIDATES = 500;

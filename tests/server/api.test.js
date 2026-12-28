@@ -257,7 +257,7 @@ test('translates AI service failures', async () => {
   const cases = [
     [{ status: 429, body: { code: 'ai_quota_exceeded', detail: 'Quota.' } }, 429, 'ai_quota_exceeded'],
     [{ status: 404, body: { detail: 'Not Found' } }, 501, 'ai_feature_unavailable'],
-    [{ status: 401, body: { code: 'bad_key', detail: 'Bad key.' } }, 502, 'ai_bad_response'],
+    [{ status: 401, body: { code: 'unauthorized', detail: 'Bad key.' } }, 502, 'ai_key_rejected'],
     [{ status: 422, body: { detail: [{ msg: 'bad' }] } }, 502, 'ai_bad_response'],
   ];
   const { token } = await signUp();

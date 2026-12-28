@@ -19,7 +19,7 @@ The base URL is `http://localhost:5000`. Requests and responses are JSON.
 | 429 | `rate_limited`, `ai_quota_exceeded` |
 | 500 | `internal_error` |
 | 501 | `ai_feature_unavailable` |
-| 502 | `ai_bad_response`, `ai_upstream_error` |
+| 502 | `ai_bad_response`, `ai_key_rejected`, `ai_upstream_error` |
 | 503 | `ai_unreachable`, `ai_not_configured`, `ai_temporarily_unavailable` |
 | 504 | `ai_timeout` |
 
@@ -126,7 +126,8 @@ Returns one professor in `data`.
 ## AI
 
 The server adds what the AI service needs and sends `X-Internal-Key` using `AI_INTERNAL_KEY`, which must be the same
-for both services. The frontend never calls the AI service directly.
+for both services. The frontend never calls the AI service directly. On startup, the server logs whether the AI service accepts the key.
+If it doesn't, AI requests return 502 `ai_key_rejected`, not 401, because the user's own login is still valid.
 
 ### `POST /api/ai/chat`
 

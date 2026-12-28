@@ -1,6 +1,7 @@
 const { port } = require('./config/env');
 const pool = require('./config/database');
 const app = require('./app');
+const { checkAiConnection } = require('./services/aiClient');
 
 async function start() {
   await pool.query('SELECT 1');
@@ -12,6 +13,7 @@ async function start() {
       process.exit(1);
     }
     console.log(`Server running on port ${port}`);
+    checkAiConnection();
   });
 
   for (const signal of ['SIGINT', 'SIGTERM']) {

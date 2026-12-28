@@ -33,6 +33,11 @@ async function callAi(path, body) {
   if (PASS_THROUGH_STATUSES.has(response.status) && payload?.code && typeof payload.detail === 'string') {
     throw new ApiError(response.status, payload.code, payload.detail);
   }
+  if (response.status === 401) {
+    // Never passed on as 401: the frontend would think the user's own login had expired.
+    console.error('The AI service rejected AI_INTERNAL_KEY. Both services need the same value.');
+    throw new ApiError(502, 'ai_key_rejected', 'The server could not sign in to the AI service.');
+  }
   if (response.status === 404) {
     throw new ApiError(501, 'ai_feature_unavailable', 'The AI service does not support this feature yet.');
   }
@@ -41,4 +46,20 @@ async function callAi(path, body) {
   throw new ApiError(502, 'ai_bad_response', 'The AI service returned an unexpected response.');
 }
 
-module.exports = callAi;
+// Reports key problems when the server starts, instead of on a user's first AI request.
+// It only warns, because login and professors work without the AI service.
+async function checkAiConnection() {
+  if (!aiInternalKey) {
+    console.warn('AI features are off: AI_INTERNAL_KEY is not configured.');
+    return;
+  }
+  try {
+    // Matching nobody checks the key without calling Gemini.
+    await callAi('/ai/match', { profile: {}, professors: [] });
+    console.log('AI service connected');
+  } catch (error) {
+    console.warn(`AI features are not working (${error.code}): ${error.message}`);
+  }
+}
+
+module.exports = { callAi, checkAiConnection };
