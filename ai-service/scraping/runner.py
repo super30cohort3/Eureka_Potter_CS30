@@ -8,6 +8,9 @@ import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
+from datetime import datetime, timezone
+from uuid import uuid4
+from dotenv import load_dotenv
 
 import httpx
 from bs4 import BeautifulSoup
@@ -19,6 +22,8 @@ from dedupe import (
     make_source_key,
 )
 from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
+from loaders.postgres_upsert import upsert_professors_pg
+load_dotenv()
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRAPE_DIR = Path(__file__).resolve().parent
@@ -332,12 +337,40 @@ def run_pipeline(
 
 if __name__ == "__main__":
     limit = int(os.getenv("SCRAPE_MAX_PROFILES", "600"))
+
+    started_at = datetime.now(timezone.utc)
     result = run_pipeline(max_profiles=limit)
+    finished_at = datetime.now(timezone.utc)
+
     with_email = sum(1 for r in result if r.get("email"))
     with_desig = sum(1 for r in result if r.get("designation"))
     with_areas = sum(1 for r in result if r.get("research_areas"))
     inst_count = len({r.get("institution_short") for r in result})
+
     print(
         f"Rows={len(result)} | Institutions={inst_count} | "
         f"email={with_email} | designation={with_desig} | research_areas={with_areas}"
     )
+
+    database_url = os.getenv("DATABASE_URL")
+
+    if database_url and result:
+        manifest = {
+            "run_id": f"scrape-{uuid4().hex}",
+            "collection": "professors",
+            "scope": "india_faculty_directory",
+            "started_at": started_at.isoformat(),
+            "finished_at": finished_at.isoformat(),
+            "fetched_count": len(result),
+            "valid_count": len(result),
+            "upserted_count": 0,
+            "modified_count": 0,
+            "error_count": 0,
+            "errors": [],
+        }
+
+        summary = upsert_professors_pg(result, manifest, database_url)
+        print("PostgreSQL upsert:", summary)
+
+    elif not database_url:
+        print("DATABASE_URL not found. Fixture saved; PostgreSQL upsert skipped.")
