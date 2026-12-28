@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import os
@@ -13,16 +12,12 @@ def upsert_professors_pg(
     manifest: dict[str, Any] | None = None,
     database_url: str | None = None,
 ) -> dict[str, int]:
-
     if not records:
-        return {
-            "attempted": 0,
-            "inserted": 0,
-            "updated": 0,
-            "unchanged": 0,
-        }
+        return {"attempted": 0, "inserted": 0, "updated": 0, "unchanged": 0}
 
-    conn_str = database_url or os.environ["DATABASE_URL"]
+    conn_str = database_url or os.getenv("DATABASE_URL")
+    if not conn_str:
+        raise ValueError("DATABASE_URL is not set and database_url was not provided.")
 
     sql = """
     INSERT INTO professors (
@@ -52,7 +47,8 @@ def upsert_professors_pg(
         department_raw = EXCLUDED.department_raw,
         tracks = EXCLUDED.tracks,
         research_areas = CASE
-            WHEN jsonb_array_length(EXCLUDED.research_areas) > 0
+            WHEN jsonb_typeof(EXCLUDED.research_areas) = 'array'
+                 AND jsonb_array_length(EXCLUDED.research_areas) > 0
             THEN EXCLUDED.research_areas
             ELSE professors.research_areas
         END,
@@ -70,21 +66,20 @@ def upsert_professors_pg(
         source_url = EXCLUDED.source_url,
         scraped_at = EXCLUDED.scraped_at,
         raw_hash = EXCLUDED.raw_hash,
-        status = EXCLUDED.status,
+        status = COALESCE(EXCLUDED.status, 'active'),
         payload = EXCLUDED.payload,
         updated_at = NOW()
     WHERE professors.raw_hash IS DISTINCT FROM EXCLUDED.raw_hash
     RETURNING (xmax = 0) AS inserted;
     """
 
-    inserted = 0
-    updated = 0
-    unchanged = 0
+    inserted = updated = unchanged = 0
 
     with psycopg.connect(conn_str) as conn:
         with conn.cursor() as cur:
-
             for rec in records:
+                tracks = rec.get("tracks") or []
+                areas = rec.get("research_areas") or []
                 params = {
                     "source_key": rec["source_key"],
                     "full_name": rec.get("full_name"),
@@ -93,27 +88,25 @@ def upsert_professors_pg(
                     "institution_short": rec.get("institution_short"),
                     "institution_type": rec.get("institution_type"),
                     "state_or_city": rec.get("state_or_city"),
-                    "country": rec.get("country", "India"),
+                    "country": rec.get("country") or "India",
                     "department_raw": rec.get("department_raw"),
-                    "tracks": Jsonb(rec.get("tracks") or []),
-                    "research_areas": Jsonb(rec.get("research_areas") or []),
+                    "tracks": Jsonb(tracks),
+                    "research_areas": Jsonb(areas),
                     "lab_name": rec.get("lab_name"),
                     "email": rec.get("email"),
                     "profile_url": rec.get("profile_url"),
                     "scholar_or_dblp_url": rec.get("scholar_or_dblp_url"),
                     "accepting_students": rec.get("accepting_students"),
                     "embedding_text": rec.get("embedding_text"),
-                    "source": rec.get("source", "web_scrape"),
+                    "source": rec.get("source") or "web_scrape",
                     "source_url": rec.get("source_url"),
                     "scraped_at": rec.get("scraped_at"),
                     "raw_hash": rec.get("raw_hash"),
-                    "status": rec.get("status", "active"),
+                    "status": rec.get("status") or "active",
                     "payload": Jsonb(rec),
                 }
-
                 cur.execute(sql, params)
                 result = cur.fetchone()
-
                 if result is None:
                     unchanged += 1
                 elif result[0]:
@@ -123,12 +116,11 @@ def upsert_professors_pg(
 
             if manifest is not None and manifest.get("run_id"):
                 manifest_data = dict(manifest)
-
-                manifest_data["fetched_count"] = len(records)
+                manifest_data.setdefault("fetched_count", len(records))
                 manifest_data["valid_count"] = len(records)
                 manifest_data["upserted_count"] = inserted + updated
                 manifest_data["modified_count"] = updated
-                manifest_data["error_count"] = 0
+                manifest_data.setdefault("error_count", 0)
 
                 cur.execute(
                     """
@@ -138,7 +130,6 @@ def upsert_professors_pg(
                     """,
                     (manifest_data["run_id"], Jsonb(manifest_data)),
                 )
-
         conn.commit()
 
     return {
