@@ -38,7 +38,7 @@ You need Node 22+, Python 3.10+ and PostgreSQL. Run these from the repository ro
 5. Start each service in its own terminal:
 
    ```bash
-   source .venv/bin/activate && cd ai-service && uvicorn app:app --port 8000
+   source .venv/bin/activate && cd ai-service && python -m uvicorn app:app --port 8000
    npm --prefix server run dev
    npm --prefix client run dev
    ```
