@@ -1,0 +1,3 @@
+# Local environment file (secrets). Keep the template tracked.
+.env
+!.env.example
