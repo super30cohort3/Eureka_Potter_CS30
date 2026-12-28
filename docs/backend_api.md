@@ -158,6 +158,6 @@ Returns the best match first:
 
 `professor` is the full professor object. Every professor who passes the filters is ranked, up to 500.
 
-**What the AI service must provide:** `POST /ai/match` takes `{ "profile": { ...nine fields }, "professors": [...] }`
-and returns `[{ "professor_id": "...", "score": 0-100, "reason": "..." }]`.
-If the AI service doesn't have it, this endpoint returns 501 `ai_feature_unavailable`.
+The AI service scores the professors with fixed rules in `ai-service/matching/`, so matching works without a
+Gemini key. The server sends `POST /ai/match` the profile and professors, sorts the scores and applies `limit`.
+See the [AI service API](api_documentation.md) for that request and response.
