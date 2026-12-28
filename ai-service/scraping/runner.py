@@ -8,9 +8,6 @@ import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
-from datetime import datetime, timezone
-from uuid import uuid4
-from dotenv import load_dotenv
 
 import httpx
 from bs4 import BeautifulSoup
@@ -22,8 +19,23 @@ from dedupe import (
     make_source_key,
 )
 from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
-from loaders.postgres_upsert import upsert_professors_pg
-load_dotenv()
+
+try:
+    from .quality_guards import (
+        clean_text,
+        extract_research_areas_from_text,
+        is_valid_faculty_name as _guarded_valid_name,
+        normalize_professor_record,
+        sanitize_research_areas,
+    )
+except ImportError:
+    from quality_guards import (
+        clean_text,
+        extract_research_areas_from_text,
+        is_valid_faculty_name as _guarded_valid_name,
+        normalize_professor_record,
+        sanitize_research_areas,
+    )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRAPE_DIR = Path(__file__).resolve().parent
@@ -76,27 +88,24 @@ async def _fetch_playwright_html(url: str) -> str:
 
 
 def _extract_inline_research_areas(text: str, max_items: int = 12) -> list[str]:
-    match = INLINE_AREAS_RE.search(text)
+    from_guard = extract_research_areas_from_text(text, max_items=max_items)
+    if from_guard:
+        return from_guard
+    match = INLINE_AREAS_RE.search(clean_text(text))
     if not match:
         return []
-    tail = re.split(r"\b(?:email|phone|office|publications?|courses?)\b\s*[:\-]?", match.group(1), maxsplit=1, flags=re.I)[0]
-    parts = re.split(r"[,;|•/]+", tail)
-    areas: list[str] = []
-    seen: set[str] = set()
-    for part in parts:
-        cleaned = " ".join(part.split()).strip(" .:-")
-        key = cleaned.lower()
-        if 2 <= len(cleaned) <= 90 and key not in seen:
-            seen.add(key)
-            areas.append(cleaned)
-            if len(areas) >= max_items:
-                break
-    return areas
+    tail = re.split(
+        r"\b(?:email|phone|office|publications?|courses?)\b\s*[:\-]?",
+        match.group(1),
+        maxsplit=1,
+        flags=re.I,
+    )[0]
+    return sanitize_research_areas(re.split(r"[,;|•/]+", tail), max_items=max_items)
 
 
 def _is_valid_faculty_name(name: str, text: str) -> bool:
-    cleaned = " ".join(name.split()).strip(" .:-")
-    if not cleaned or len(cleaned) > 80:
+    cleaned = clean_text(name)
+    if not _guarded_valid_name(cleaned, text):
         return False
     if ROLE_ONLY_RE.match(cleaned):
         return False
@@ -120,14 +129,14 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
     seen_keys: set[str] = set()
 
     for node in candidates:
-        text = " ".join(node.get_text(" ", strip=True).split())
+        text = clean_text(node.get_text(" ", strip=True))
         if len(text) < 12 or len(text) > 1500:
             continue
 
         headings = node.find_all(["h2", "h3", "h4", "strong", "a"])
         name = ""
         for h in headings:
-            candidate = " ".join(h.get_text(" ", strip=True).split())
+            candidate = clean_text(h.get_text(" ", strip=True))
             if _is_valid_faculty_name(candidate, text):
                 name = candidate
                 break
@@ -137,8 +146,10 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
         link = node.find("a", href=True)
         profile_url = urljoin(base_url, link["href"]) if link else None
         email = extract_email(node, text)
-        designation = extract_designation(text)
-        research_areas = extract_research_areas(node) or _extract_inline_research_areas(text)
+        designation = clean_text(extract_designation(text))
+        research_areas = sanitize_research_areas(
+            extract_research_areas(node) or _extract_inline_research_areas(text)
+        )
 
         rec = _normalize_record({
             "full_name": name,
@@ -158,9 +169,11 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             "accepting_students": None,
             "source": "web_scrape",
             "source_url": base_url,
-            "status": "verified" if source.get("status") == "verified" else "unverified",
+            "status": "active",
             "raw_snippet": text[:600],
         })
+        if rec is None:
+            continue
         if rec["source_key"] not in seen_keys:
             seen_keys.add(rec["source_key"])
             records.append(rec)
@@ -168,17 +181,20 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
     return records
 
 
-def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
+def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     out = dict(rec)
     short = out.get("institution_short") or "UNK"
     dept = out.get("department_raw") or short
-    full_name = out.get("full_name") or ""
+    full_name = clean_text(out.get("full_name") or "")
     profile_url = out.get("profile_url")
 
+    out["full_name"] = full_name
+    out["research_areas"] = sanitize_research_areas(out.get("research_areas") or [])
+    out["status"] = "active"
     out["source_key"] = out.get("source_key") or make_source_key(short, dept, full_name, profile_url)
     out["tracks"] = infer_tracks(
         dept,
-        out.get("research_areas") or [],
+        out["research_areas"],
         designation=out.get("designation"),
         snippet=out.get("raw_snippet"),
         track_hint=out.get("track_hint"),
@@ -188,7 +204,7 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
         department_raw=dept,
         tracks=out["tracks"],
         lab_name=out.get("lab_name"),
-        research_areas=out.get("research_areas") or [],
+        research_areas=out["research_areas"],
         designation=out.get("designation"),
         full_name=full_name,
     )
@@ -200,13 +216,20 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
             "email": out.get("email"),
             "profile_url": profile_url,
             "tracks": out["tracks"],
-            "research_areas": out.get("research_areas") or [],
+            "research_areas": out["research_areas"],
+            "status": "active",
             "raw_snippet": out.get("raw_snippet") or "",
         },
         sort_keys=True,
         ensure_ascii=False,
     )
     out["raw_hash"] = make_raw_hash(hash_basis)
+
+    guarded = normalize_professor_record(out)
+    if guarded is None:
+        return None
+    out.update(guarded)
+    out["status"] = "active"
     return out
 
 
@@ -258,7 +281,7 @@ async def _fetch_profile(
     record: dict[str, Any],
     delay_seconds: float,
 ) -> dict[str, Any]:
-    normalized = _normalize_record(record)
+    normalized = _normalize_record(record) or record
     url = normalized.get("profile_url")
     if not url:
         return normalized
@@ -277,13 +300,15 @@ async def _fetch_profile(
     if not normalized.get("email") and extracted.get("email"):
         normalized["email"] = extracted["email"]
     if not normalized.get("designation") and extracted.get("designation"):
-        normalized["designation"] = extracted["designation"]
+        normalized["designation"] = clean_text(extracted["designation"])
     if not normalized.get("research_areas"):
-        areas = extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
+        areas = sanitize_research_areas(
+            extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
+        )
         if areas:
             normalized["research_areas"] = areas
 
-    return _normalize_record(normalized)
+    return _normalize_record(normalized) or normalized
 
 
 async def enrich_records_async(
@@ -302,7 +327,7 @@ async def enrich_records_async(
     verify_ssl = os.getenv("SCRAPE_ALLOW_INSECURE_SSL") != "1"
     sem = asyncio.Semaphore(max_concurrency)
 
-    normalized_all = [_normalize_record(r) for r in records]
+    normalized_all = [r for r in (_normalize_record(r) for r in records) if r is not None]
     targets = [r for r in normalized_all if r.get("profile_url")][:max_profiles]
     target_keys = {r["source_key"] for r in targets}
 
@@ -337,40 +362,12 @@ def run_pipeline(
 
 if __name__ == "__main__":
     limit = int(os.getenv("SCRAPE_MAX_PROFILES", "600"))
-
-    started_at = datetime.now(timezone.utc)
     result = run_pipeline(max_profiles=limit)
-    finished_at = datetime.now(timezone.utc)
-
     with_email = sum(1 for r in result if r.get("email"))
     with_desig = sum(1 for r in result if r.get("designation"))
     with_areas = sum(1 for r in result if r.get("research_areas"))
     inst_count = len({r.get("institution_short") for r in result})
-
     print(
         f"Rows={len(result)} | Institutions={inst_count} | "
         f"email={with_email} | designation={with_desig} | research_areas={with_areas}"
     )
-
-    database_url = os.getenv("DATABASE_URL")
-
-    if database_url and result:
-        manifest = {
-            "run_id": f"scrape-{uuid4().hex}",
-            "collection": "professors",
-            "scope": "india_faculty_directory",
-            "started_at": started_at.isoformat(),
-            "finished_at": finished_at.isoformat(),
-            "fetched_count": len(result),
-            "valid_count": len(result),
-            "upserted_count": 0,
-            "modified_count": 0,
-            "error_count": 0,
-            "errors": [],
-        }
-
-        summary = upsert_professors_pg(result, manifest, database_url)
-        print("PostgreSQL upsert:", summary)
-
-    elif not database_url:
-        print("DATABASE_URL not found. Fixture saved; PostgreSQL upsert skipped.")

@@ -67,37 +67,40 @@ _WORD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     for track, kws in TRACK_KEYWORDS.items()
 }
 
+TRACK_ORDER = ("AI_ML", "CSE", "ECE_EE")
+
 
 def infer_tracks(
-    *,
     department_raw: str | None = None,
-    designation: str | None = None,
     research_areas: Iterable[str] = (),
+    *,
+    designation: str | None = None,
     snippet: str | None = None,
     track_hint: str | None = None,
+    default_track: str | None = "CSE",
 ) -> list[str]:
     corpus = " ".join(
         part
-        for part in [
+        for part in (
             department_raw or "",
             designation or "",
-            " ".join(research_areas),
+            " ".join(a for a in research_areas if a),
             snippet or "",
-        ]
+        )
         if part
     )
 
-    scores: dict[str, int] = {"AI_ML": 0, "ECE_EE": 0, "CSE": 0}
-    for track, patterns in _WORD_PATTERNS.items():
-        scores[track] = sum(1 for pat in patterns if pat.search(corpus))
+    scores: dict[str, int] = {
+        track: sum(1 for pat in patterns if pat.search(corpus))
+        for track, patterns in _WORD_PATTERNS.items()
+    }
 
-    selected = [track for track, score in scores.items() if score > 0]
-
-    if "AI_ML" in selected and "CSE" in selected and scores["AI_ML"] >= 2 and scores["CSE"] <= 1:
-        selected = ["AI_ML", "CSE"]
+    selected = {track for track, score in scores.items() if score > 0}
 
     if not selected and track_hint in scores:
-        selected = [track_hint]
+        selected.add(track_hint)
 
-    order = ["AI_ML", "CSE", "ECE_EE"]
-    return [t for t in order if t in selected]
+    ordered = [t for t in TRACK_ORDER if t in selected]
+    if ordered:
+        return ordered
+    return [default_track] if default_track in scores else []

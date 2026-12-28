@@ -1,8 +1,6 @@
-httpx>=0.27
-beautifulsoup4>=4.12
-lxml>=5.2
-pydantic[email]>=2.7
+httpx
+beautifulsoup4
+lxml
 psycopg[binary]
-python-dotenv>=1.0
 pypdf
 playwright

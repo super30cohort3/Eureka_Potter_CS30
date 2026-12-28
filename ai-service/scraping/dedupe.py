@@ -11,8 +11,14 @@ TRACK_ORDER = ("AI_ML", "CSE", "ECE_EE")
 
 
 def canonicalize_url(url: str) -> str:
-    parts = urlsplit(url.strip())
-    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path.rstrip("/"), "", ""))
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    parts = urlsplit(cleaned)
+    if parts.scheme.lower() not in {"http", "https"}:
+        return cleaned.rstrip("/").lower()
+    path = re.sub(r"/+", "/", parts.path or "").rstrip("/")
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
 
 
 def make_source_key(
@@ -21,18 +27,22 @@ def make_source_key(
     full_name: str,
     profile_url: str | None = None,
 ) -> str:
+    canon_url = canonicalize_url(profile_url) if profile_url else ""
+    identity = (
+        canon_url
+        if canon_url.startswith(("http://", "https://"))
+        else re.sub(r"\s+", " ", (full_name or "").strip().lower())
+    )
     base = "|".join([
-        institution_short.strip().lower(),
+        (institution_short or "").strip().lower(),
         re.sub(r"\s+", " ", (department_raw or "").strip().lower()),
-        canonicalize_url(profile_url)
-        if profile_url
-        else re.sub(r"\s+", " ", (full_name or "").strip().lower()),
+        identity,
     ])
     return f"sha256:{hashlib.sha256(base.encode('utf-8')).hexdigest()}"
 
 
 def make_raw_hash(payload: str) -> str:
-    return f"sha256:{hashlib.sha256(payload.strip().encode('utf-8')).hexdigest()}"
+    return f"sha256:{hashlib.sha256((payload or '').strip().encode('utf-8')).hexdigest()}"
 
 
 def infer_tracks(
@@ -47,16 +57,26 @@ def infer_tracks(
         p for p in [
             department_raw or "",
             designation or "",
-            " ".join(research_areas or ()),
+            " ".join(a for a in (research_areas or ()) if a),
             snippet or "",
         ] if p
     ).lower()
 
-    matched = [
-        track
-        for track, keywords in TRACK_KEYWORDS.items()
-        if any(re.search(rf"(?<!\w){re.escape(kw.lower())}(?!\w)", haystack) for kw in keywords)
-    ]
+    matched: list[str] = []
+    for track, keywords in TRACK_KEYWORDS.items():
+        for kw in keywords:
+            token = (kw or "").strip().lower()
+            if not token:
+                continue
+            pattern = (
+                rf"(?<!\w){re.escape(token)}(?!\w)"
+                if re.match(r"^[\w\s-]+$", token)
+                else re.escape(token)
+            )
+            if re.search(pattern, haystack):
+                matched.append(track)
+                break
+
     if not matched and track_hint in TRACK_KEYWORDS:
         matched = [track_hint]
 
@@ -75,14 +95,14 @@ def build_embedding_text(
     full_name: str | None = None,
 ) -> str:
     parts = [
-        full_name or "",
-        designation or "",
-        institution_short,
-        department_raw,
-        ", ".join(tracks),
+        (full_name or "").strip(),
+        (designation or "").strip(),
+        (institution_short or "").strip(),
+        (department_raw or "").strip(),
+        ", ".join(t for t in tracks if t),
     ]
-    if lab_name:
-        parts.append(lab_name)
+    if lab_name and lab_name.strip():
+        parts.append(lab_name.strip())
     if research_areas:
-        parts.append(", ".join(research_areas))
+        parts.append(", ".join(a.strip() for a in research_areas if a and a.strip()))
     return " | ".join(p for p in parts if p)
