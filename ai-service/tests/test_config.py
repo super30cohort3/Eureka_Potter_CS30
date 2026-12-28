@@ -12,6 +12,7 @@ _ENV_NAMES = (
     "GEMINI_API_KEY",
     "GEMINI_TIMEOUT_SECONDS",
     "CHAT_MAX_HISTORY_MESSAGES",
+    "AI_INTERNAL_KEY",
 )
 
 
@@ -36,16 +37,19 @@ def test_defaults(env_dirs):
     assert settings.gemini_api_key == ""
     assert settings.gemini_timeout_seconds == 30.0
     assert settings.chat_max_history_messages == 10
+    assert settings.ai_internal_key == ""
 
 
 def test_env_overrides(env_dirs, monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "custom-model")
     monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", "12")
     monkeypatch.setenv("CHAT_MAX_HISTORY_MESSAGES", "4")
+    monkeypatch.setenv("AI_INTERNAL_KEY", "shared-secret")
     settings = get_settings()
     assert settings.gemini_model == "custom-model"
     assert settings.gemini_timeout_seconds == 12.0
     assert settings.chat_max_history_messages == 4
+    assert settings.ai_internal_key == "shared-secret"
 
 
 def test_invalid_numbers_fall_back(env_dirs, monkeypatch):

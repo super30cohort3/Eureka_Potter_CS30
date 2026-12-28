@@ -6,9 +6,14 @@ from fastapi import APIRouter, Depends
 
 from roadmap.schemas import RoadmapRequest, RoadmapResponse
 from roadmap.service import generate_roadmap
+from services.auth import require_internal_key
 from services.gemini import GeminiClient, get_gemini_client
 
-router = APIRouter(prefix="/ai", tags=["roadmap"])
+router = APIRouter(
+    prefix="/ai",
+    tags=["roadmap"],
+    dependencies=[Depends(require_internal_key)],
+)
 
 
 @router.post("/roadmap", response_model=RoadmapResponse)

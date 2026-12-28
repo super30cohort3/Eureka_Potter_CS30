@@ -57,6 +57,7 @@ class Settings:
     gemini_model: str
     gemini_timeout_seconds: float
     chat_max_history_messages: int
+    ai_internal_key: str = ""
 
 
 def get_settings() -> Settings:
@@ -71,4 +72,5 @@ def get_settings() -> Settings:
         chat_max_history_messages=_read_positive_int(
             "CHAT_MAX_HISTORY_MESSAGES", DEFAULT_MAX_HISTORY_MESSAGES
         ),
+        ai_internal_key=os.getenv("AI_INTERNAL_KEY", "").strip(),
     )

@@ -2,10 +2,13 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from chatbot.router import router as chatbot_router
 from config import get_settings
+from matching.router import router as matching_router
 from roadmap.router import router as roadmap_router
 from services.errors import AIServiceError
 
@@ -29,6 +32,20 @@ app = FastAPI(title="ResearchConnect AI Service", lifespan=lifespan)
 
 app.include_router(chatbot_router)
 app.include_router(roadmap_router)
+app.include_router(matching_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "code": "validation_error",
+            "detail": jsonable_encoder(exc.errors()),
+        },
+    )
 
 
 @app.exception_handler(AIServiceError)

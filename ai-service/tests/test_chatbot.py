@@ -46,7 +46,7 @@ class FailingGemini:
 def client_factory():
     def _make(gemini):
         app.dependency_overrides[get_gemini_client] = lambda: gemini
-        return TestClient(app)
+        return TestClient(app, headers={"X-Internal-Key": "test-internal-key"})
 
     yield _make
     app.dependency_overrides.clear()
