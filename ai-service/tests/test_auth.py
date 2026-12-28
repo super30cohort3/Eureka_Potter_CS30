@@ -51,7 +51,8 @@ def test_ai_routes_reject_wrong_key(path, body):
     ],
 )
 def test_missing_configured_key_rejects_all_requests(monkeypatch, path, body):
-    monkeypatch.delenv("AI_INTERNAL_KEY", raising=False)
+    # Empty rather than deleted, so a real .env file cannot fill it back in.
+    monkeypatch.setenv("AI_INTERNAL_KEY", "")
     client = TestClient(app, headers={"X-Internal-Key": INTERNAL_KEY})
     response = client.post(path, json=body)
     assert response.status_code == 503
