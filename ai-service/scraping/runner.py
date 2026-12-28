@@ -20,6 +20,23 @@ from dedupe import (
 )
 from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
 
+try:
+    from .quality_guards import (
+        clean_text,
+        extract_research_areas_from_text,
+        is_valid_faculty_name as _guarded_valid_name,
+        normalize_professor_record,
+        sanitize_research_areas,
+    )
+except ImportError:
+    from quality_guards import (
+        clean_text,
+        extract_research_areas_from_text,
+        is_valid_faculty_name as _guarded_valid_name,
+        normalize_professor_record,
+        sanitize_research_areas,
+    )
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRAPE_DIR = Path(__file__).resolve().parent
 SOURCES_PATH = SCRAPE_DIR / "sources.json"
@@ -71,27 +88,24 @@ async def _fetch_playwright_html(url: str) -> str:
 
 
 def _extract_inline_research_areas(text: str, max_items: int = 12) -> list[str]:
-    match = INLINE_AREAS_RE.search(text)
+    from_guard = extract_research_areas_from_text(text, max_items=max_items)
+    if from_guard:
+        return from_guard
+    match = INLINE_AREAS_RE.search(clean_text(text))
     if not match:
         return []
-    tail = re.split(r"\b(?:email|phone|office|publications?|courses?)\b\s*[:\-]?", match.group(1), maxsplit=1, flags=re.I)[0]
-    parts = re.split(r"[,;|•/]+", tail)
-    areas: list[str] = []
-    seen: set[str] = set()
-    for part in parts:
-        cleaned = " ".join(part.split()).strip(" .:-")
-        key = cleaned.lower()
-        if 2 <= len(cleaned) <= 90 and key not in seen:
-            seen.add(key)
-            areas.append(cleaned)
-            if len(areas) >= max_items:
-                break
-    return areas
+    tail = re.split(
+        r"\b(?:email|phone|office|publications?|courses?)\b\s*[:\-]?",
+        match.group(1),
+        maxsplit=1,
+        flags=re.I,
+    )[0]
+    return sanitize_research_areas(re.split(r"[,;|•/]+", tail), max_items=max_items)
 
 
 def _is_valid_faculty_name(name: str, text: str) -> bool:
-    cleaned = " ".join(name.split()).strip(" .:-")
-    if not cleaned or len(cleaned) > 80:
+    cleaned = clean_text(name)
+    if not _guarded_valid_name(cleaned, text):
         return False
     if ROLE_ONLY_RE.match(cleaned):
         return False
@@ -115,14 +129,14 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
     seen_keys: set[str] = set()
 
     for node in candidates:
-        text = " ".join(node.get_text(" ", strip=True).split())
+        text = clean_text(node.get_text(" ", strip=True))
         if len(text) < 12 or len(text) > 1500:
             continue
 
         headings = node.find_all(["h2", "h3", "h4", "strong", "a"])
         name = ""
         for h in headings:
-            candidate = " ".join(h.get_text(" ", strip=True).split())
+            candidate = clean_text(h.get_text(" ", strip=True))
             if _is_valid_faculty_name(candidate, text):
                 name = candidate
                 break
@@ -132,8 +146,10 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
         link = node.find("a", href=True)
         profile_url = urljoin(base_url, link["href"]) if link else None
         email = extract_email(node, text)
-        designation = extract_designation(text)
-        research_areas = extract_research_areas(node) or _extract_inline_research_areas(text)
+        designation = clean_text(extract_designation(text))
+        research_areas = sanitize_research_areas(
+            extract_research_areas(node) or _extract_inline_research_areas(text)
+        )
 
         rec = _normalize_record({
             "full_name": name,
@@ -153,9 +169,11 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             "accepting_students": None,
             "source": "web_scrape",
             "source_url": base_url,
-            "status": "active" if source.get("status") == "verified" else "unverified",
+            "status": "active",
             "raw_snippet": text[:600],
         })
+        if rec is None:
+            continue
         if rec["source_key"] not in seen_keys:
             seen_keys.add(rec["source_key"])
             records.append(rec)
@@ -163,17 +181,20 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
     return records
 
 
-def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
+def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     out = dict(rec)
     short = out.get("institution_short") or "UNK"
     dept = out.get("department_raw") or short
-    full_name = out.get("full_name") or ""
+    full_name = clean_text(out.get("full_name") or "")
     profile_url = out.get("profile_url")
 
+    out["full_name"] = full_name
+    out["research_areas"] = sanitize_research_areas(out.get("research_areas") or [])
+    out["status"] = "active"
     out["source_key"] = out.get("source_key") or make_source_key(short, dept, full_name, profile_url)
     out["tracks"] = infer_tracks(
         dept,
-        out.get("research_areas") or [],
+        out["research_areas"],
         designation=out.get("designation"),
         snippet=out.get("raw_snippet"),
         track_hint=out.get("track_hint"),
@@ -183,7 +204,7 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
         department_raw=dept,
         tracks=out["tracks"],
         lab_name=out.get("lab_name"),
-        research_areas=out.get("research_areas") or [],
+        research_areas=out["research_areas"],
         designation=out.get("designation"),
         full_name=full_name,
     )
@@ -195,13 +216,20 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any]:
             "email": out.get("email"),
             "profile_url": profile_url,
             "tracks": out["tracks"],
-            "research_areas": out.get("research_areas") or [],
+            "research_areas": out["research_areas"],
+            "status": "active",
             "raw_snippet": out.get("raw_snippet") or "",
         },
         sort_keys=True,
         ensure_ascii=False,
     )
     out["raw_hash"] = make_raw_hash(hash_basis)
+
+    guarded = normalize_professor_record(out)
+    if guarded is None:
+        return None
+    out.update(guarded)
+    out["status"] = "active"
     return out
 
 
@@ -253,7 +281,7 @@ async def _fetch_profile(
     record: dict[str, Any],
     delay_seconds: float,
 ) -> dict[str, Any]:
-    normalized = _normalize_record(record)
+    normalized = _normalize_record(record) or record
     url = normalized.get("profile_url")
     if not url:
         return normalized
@@ -272,13 +300,15 @@ async def _fetch_profile(
     if not normalized.get("email") and extracted.get("email"):
         normalized["email"] = extracted["email"]
     if not normalized.get("designation") and extracted.get("designation"):
-        normalized["designation"] = extracted["designation"]
+        normalized["designation"] = clean_text(extracted["designation"])
     if not normalized.get("research_areas"):
-        areas = extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
+        areas = sanitize_research_areas(
+            extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
+        )
         if areas:
             normalized["research_areas"] = areas
 
-    return _normalize_record(normalized)
+    return _normalize_record(normalized) or normalized
 
 
 async def enrich_records_async(
@@ -297,7 +327,7 @@ async def enrich_records_async(
     verify_ssl = os.getenv("SCRAPE_ALLOW_INSECURE_SSL") != "1"
     sem = asyncio.Semaphore(max_concurrency)
 
-    normalized_all = [_normalize_record(r) for r in records]
+    normalized_all = [r for r in (_normalize_record(r) for r in records) if r is not None]
     targets = [r for r in normalized_all if r.get("profile_url")][:max_profiles]
     target_keys = {r["source_key"] for r in targets}
 
@@ -341,73 +371,3 @@ if __name__ == "__main__":
         f"Rows={len(result)} | Institutions={inst_count} | "
         f"email={with_email} | designation={with_desig} | research_areas={with_areas}"
     )
-
-# --- FIX_SCRAPER_QUALITY_GUARDS ---
-import re as _re
-from bs4 import BeautifulSoup as _BeautifulSoup
-
-try:
-    from .quality_guards import is_valid_faculty_name, normalize_professor_record, sanitize_research_areas
-except ImportError:
-    from quality_guards import is_valid_faculty_name, normalize_professor_record, sanitize_research_areas
-
-
-_BAD_NAME_RE = _re.compile(
-    r"\b(rules|guidelines|dean|deans|office|offices|department|center|centre|lab|laboratory|"
-    r"committee|council|board|senate|library|placement|alumni|admission|admissions|academic|"
-    r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|research|"
-    r"view\s*profile|read\s*more|download|policy|manual|form|portal|directory|overview|"
-    r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright)\b",
-    _re.I,
-)
-_ROLE_ONLY_RE = _re.compile(
-    r"^(?:chair|institute|associate|assistant|visiting|emeritus|adjunct)?\s*"
-    r"(?:professor(?:\s+of\s+practice)?|faculty|head(?:\s+of\s+department)?|hod|dean|director)$",
-    _re.I,
-)
-_HTML_NOISE_RE = _re.compile(r"</?[a-zA-Z0-9]+\s*>?|<|>|&[a-zA-Z]+;")
-
-def _clean_scraper_text(value: str) -> str:
-    if not value:
-        return ""
-    text = _BeautifulSoup(value, "lxml").get_text(" ", strip=True) if "<" in value else value
-    text = _HTML_NOISE_RE.sub(" ", text)
-    return " ".join(text.split()).strip(" .:-;,")
-
-def _is_valid_faculty_name_guarded(name: str, text: str = "") -> bool:
-    cleaned = _clean_scraper_text(name)
-    if not cleaned or len(cleaned) < 4 or len(cleaned) > 80:
-        return False
-    if "&" in cleaned or any(ch.isdigit() for ch in cleaned):
-        return False
-    if not _re.match(r"^[A-Za-z.\s'-]+$", cleaned):
-        return False
-    if _ROLE_ONLY_RE.match(cleaned) or _BAD_NAME_RE.search(cleaned):
-        return False
-    if len(cleaned.split()) < 2:
-        return False
-    name_re = globals().get("NAME_RE")
-    if name_re is not None:
-        return bool(name_re.match(cleaned) or ("professor" in text.lower() and len(cleaned.split()) >= 2))
-    return True
-
-def _sanitize_research_areas_guarded(areas, max_items: int = 12) -> list[str]:
-    if not areas:
-        return []
-    out, seen = [], set()
-    for item in areas:
-        cleaned = _clean_scraper_text(str(item))
-        low = cleaned.lower()
-        if (
-            len(cleaned) < 3
-            or len(cleaned) > 85
-            or low in {"td", "tr", "th", "p", "div", "span", "strong", "and", "etc"}
-            or low.startswith(("http://", "https://", "www."))
-        ):
-            continue
-        if low not in seen:
-            seen.add(low)
-            out.append(cleaned)
-            if len(out) >= max_items:
-                break
-    return out

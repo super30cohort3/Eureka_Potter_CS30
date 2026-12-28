@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import html as _html
 import json
 import re
 from typing import Iterable
@@ -12,7 +13,7 @@ ALLOWED_TRACKS = {"AI_ML", "CSE", "ECE_EE"}
 BAD_NAME_RE = re.compile(
     r"\b(rules|guidelines|dean|deans|office|offices|department|center|centre|lab|laboratory|"
     r"committee|council|board|senate|library|placement|alumni|admission|admissions|academic|"
-    r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|research|"
+    r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|"
     r"view\s*profile|read\s*more|download|policy|manual|form|portal|directory|overview|"
     r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright)\b",
     re.I,
@@ -22,7 +23,7 @@ ROLE_ONLY_RE = re.compile(
     r"(?:professor(?:\s+of\s+practice)?|faculty|head(?:\s+of\s+department)?|hod|dean|director)$",
     re.I,
 )
-HTML_NOISE_RE = re.compile(r"</?[a-zA-Z0-9]+\s*>?|<|>|&[a-zA-Z]+;")
+HTML_TAG_RE = re.compile(r"</?[a-zA-Z0-9]+(?:\s[^>]*)?>?|<|>")
 AREA_CUE_RE = re.compile(
     r"(?:research\s*(?:areas?|interests?|topics?)|areas?\s*of\s*(?:interest|specialization|research)|"
     r"specialization|domains?)\s*[:\-–—]\s*([^\n]+)",
@@ -33,9 +34,12 @@ AREA_CUE_RE = re.compile(
 def clean_text(value: str | None) -> str:
     if not value:
         return ""
-    text = BeautifulSoup(value, "lxml").get_text(" ", strip=True) if "<" in value else value
-    text = HTML_NOISE_RE.sub(" ", text)
-    return " ".join(text.split()).strip(" .:-;,")
+    raw = str(value)
+    if "<" in raw:
+        raw = BeautifulSoup(raw, "lxml").get_text(" ", strip=True)
+    unescaped = _html.unescape(raw)
+    stripped = HTML_TAG_RE.sub(" ", unescaped)
+    return " ".join(stripped.split()).strip(" .:-;,")
 
 
 def is_valid_faculty_name(name: str | None, context_text: str = "") -> bool:
@@ -43,8 +47,6 @@ def is_valid_faculty_name(name: str | None, context_text: str = "") -> bool:
     if not cleaned or len(cleaned) < 4 or len(cleaned) > 80:
         return False
     if "&" in cleaned or any(ch.isdigit() for ch in cleaned):
-        return False
-    if not re.match(r"^[A-Za-z.\s'-]+$", cleaned):
         return False
     if ROLE_ONLY_RE.match(cleaned) or BAD_NAME_RE.search(cleaned):
         return False
@@ -117,37 +119,38 @@ def normalize_tracks(tracks: Iterable[str] | None) -> list[str]:
 
 
 def normalize_professor_record(rec: dict) -> dict | None:
-    name = clean_text(rec.get("full_name"))
-    snippet = clean_text(rec.get("raw_snippet") or rec.get("bio") or "")
+    out = dict(rec)
+    name = clean_text(out.get("full_name"))
+    snippet = clean_text(out.get("raw_snippet") or out.get("bio") or "")
     if not is_valid_faculty_name(name, snippet):
         return None
 
-    areas = sanitize_research_areas(rec.get("research_areas"))
+    areas = sanitize_research_areas(out.get("research_areas"))
     if not areas:
         areas = extract_research_areas_from_text(snippet)
 
-    tracks = normalize_tracks(rec.get("tracks"))
-    designation = clean_text(rec.get("designation"))
-    institution_short = clean_text(rec.get("institution_short"))
-    department_raw = clean_text(rec.get("department_raw")) or institution_short
+    tracks = normalize_tracks(out.get("tracks"))
+    designation = clean_text(out.get("designation"))
+    institution_short = clean_text(out.get("institution_short"))
+    department_raw = clean_text(out.get("department_raw")) or institution_short
 
-    rec["full_name"] = name
-    rec["designation"] = designation
-    rec["research_areas"] = areas
-    rec["tracks"] = tracks
-    rec["status"] = "active"
-    rec["embedding_text"] = (
+    out["full_name"] = name
+    out["designation"] = designation
+    out["research_areas"] = areas
+    out["tracks"] = tracks
+    out["status"] = "active"
+    out["embedding_text"] = (
         f"{name} | {designation} | {institution_short} | {department_raw} | "
         f"tracks={','.join(tracks)} | areas={', '.join(areas)}"
     ).strip(" |")
 
     basis = json.dumps(
         {
-            "source_key": rec.get("source_key"),
+            "source_key": out.get("source_key"),
             "full_name": name,
             "designation": designation,
-            "email": rec.get("email"),
-            "profile_url": rec.get("profile_url"),
+            "email": out.get("email"),
+            "profile_url": out.get("profile_url"),
             "tracks": tracks,
             "research_areas": areas,
             "status": "active",
@@ -156,5 +159,5 @@ def normalize_professor_record(rec: dict) -> dict | None:
         sort_keys=True,
         ensure_ascii=False,
     )
-    rec["raw_hash"] = "sha256:" + hashlib.sha256(basis.encode("utf-8")).hexdigest()
-    return rec
+    out["raw_hash"] = "sha256:" + hashlib.sha256(basis.encode("utf-8")).hexdigest()
+    return out

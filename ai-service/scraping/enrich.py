@@ -5,26 +5,35 @@ from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 
+try:
+    from .quality_guards import clean_text, sanitize_research_areas
+except ImportError:
+    from quality_guards import clean_text, sanitize_research_areas
+
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 DESIGNATION_PATTERNS = (
-    r"\bChair Professor\b",
-    r"\bInstitute Professor\b",
-    r"\bAssociate Professor\b",
-    r"\bAssistant Professor\b",
-    r"\bVisiting Professor\b",
-    r"\bProfessor of Practice\b",
-    r"\bEmeritus Professor\b",
-    r"\bProfessor\b",
+    (r"\bChair Professor\b", "Chair Professor"),
+    (r"\bInstitute Professor\b", "Institute Professor"),
+    (r"\bAssociate Professor\b", "Associate Professor"),
+    (r"\bAssistant Professor\b", "Assistant Professor"),
+    (r"\bVisiting Professor\b", "Visiting Professor"),
+    (r"\bProfessor of Practice\b", "Professor of Practice"),
+    (r"\bEmeritus Professor\b", "Emeritus Professor"),
+    (r"\bProfessor\b", "Professor"),
 )
 
 RESEARCH_HEADING_KEYS = (
     "research area",
     "research interest",
     "areas of interest",
+    "area of specialization",
     "research focus",
     "specialization",
     "research topics",
 )
+
+_OBFUSCATED_AT_RE = re.compile(r"\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+)\s*", re.I)
+_OBFUSCATED_DOT_RE = re.compile(r"\s*(?:\[dot\]|\(dot\)|\{dot\}|\s+dot\s+)\s*", re.I)
 
 
 def extract_email(soup: BeautifulSoup, text: str) -> str | None:
@@ -34,58 +43,64 @@ def extract_email(soup: BeautifulSoup, text: str) -> str | None:
         if EMAIL_RE.fullmatch(candidate):
             return candidate
 
-    normalized = re.sub(r"\s*\[at\]\s*|\s*\(at\)\s*|\s+at\s+", "@", text, flags=re.I)
-    normalized = re.sub(r"\s*\[dot\]\s*|\s*\(dot\)\s*|\s+dot\s+", ".", normalized, flags=re.I)
-    match = EMAIL_RE.search(normalized)
-    return match.group(0).lower() if match else None
+    normalized = _OBFUSCATED_AT_RE.sub("@", text)
+    normalized = _OBFUSCATED_DOT_RE.sub(".", normalized)
+    for match in EMAIL_RE.finditer(normalized):
+        candidate = match.group(0).lower()
+        if not candidate.endswith((".png", ".jpg", ".jpeg", ".webp", ".svg")):
+            return candidate
+    return None
 
 
 def extract_designation(text: str) -> str | None:
     compact = " ".join(text.split())
-    for pattern in DESIGNATION_PATTERNS:
-        match = re.search(pattern, compact, flags=re.I)
-        if match:
-            return match.group(0).title()
+    for pattern, canonical in DESIGNATION_PATTERNS:
+        if re.search(pattern, compact, flags=re.I):
+            return canonical
     return None
 
 
+def _collect_heading_candidates(heading: BeautifulSoup) -> list[str]:
+    candidates: list[str] = []
+
+    sibling = heading.find_next_sibling(["ul", "ol", "p", "div", "dd"])
+    if sibling is not None:
+        li_items = [li.get_text(" ", strip=True) for li in sibling.find_all("li")]
+        candidates.extend(li_items or re.split(r"[,;|•/\n]+", sibling.get_text(" ", strip=True)))
+
+    parent = heading.parent
+    if not candidates and parent is not None and parent.name in {"div", "section", "article", "li"}:
+        parent_sibling = parent.find_next_sibling(["ul", "ol", "p", "div", "dd"])
+        if parent_sibling is not None:
+            li_items = [li.get_text(" ", strip=True) for li in parent_sibling.find_all("li")]
+            candidates.extend(li_items or re.split(r"[,;|•/\n]+", parent_sibling.get_text(" ", strip=True)))
+
+    return candidates
+
+
 def extract_research_areas(soup: BeautifulSoup, max_items: int = 12) -> list[str]:
-    areas: list[str] = []
-    seen: set[str] = set()
+    collected: list[str] = []
 
     for heading in soup.find_all(["h1", "h2", "h3", "h4", "strong", "dt", "label"]):
-        label = " ".join(heading.get_text(" ", strip=True).split()).lower()
+        label = clean_text(heading.get_text(" ", strip=True)).lower()
+        if not label or len(label) > 80:
+            continue
         if not any(key in label for key in RESEARCH_HEADING_KEYS):
             continue
 
-        container = heading.find_next_sibling(["ul", "ol", "p", "div", "dd"])
-        if container is None:
-            continue
-
-        li_items = [li.get_text(" ", strip=True) for li in container.find_all("li")]
-        raw_items = li_items or re.split(r"[,;|•/]+", container.get_text(" ", strip=True))
-
-        for item in raw_items:
-            cleaned = " ".join(item.split()).strip(" .:-")
-            key = cleaned.lower()
-            if 2 <= len(cleaned) <= 90 and key not in seen:
-                seen.add(key)
-                areas.append(cleaned)
-                if len(areas) >= max_items:
-                    return areas
-
-        if areas:
+        collected.extend(_collect_heading_candidates(heading))
+        if len(sanitize_research_areas(collected, max_items=max_items)) >= max_items:
             break
 
-    return areas
+    return sanitize_research_areas(collected, max_items=max_items)
 
 
 def enrich_profile_html(html: str) -> dict[str, object]:
     soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style", "noscript"]):
+    for tag in soup(["script", "style", "noscript", "nav", "footer"]):
         tag.decompose()
 
-    text = soup.get_text(" ", strip=True)
+    text = clean_text(soup.get_text(" ", strip=True))
     return {
         "email": extract_email(soup, text),
         "designation": extract_designation(text),
