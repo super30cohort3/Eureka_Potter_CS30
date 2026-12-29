@@ -3,7 +3,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-INSTITUTION_TYPES = {"IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU"}
+INSTITUTION_TYPES = {"IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU", "STATE_TECH"}
+
+SCRAPER_MODES = {"http", "playwright", "manual_seed"}
+DEFAULT_SCRAPER_MODE = "http"
+RUNNABLE_STATUSES = {"verified", "js_shell"}
+QUARANTINED_STATUSES = {"soft_404", "blocked_403", "needs_url_check"}
 
 TRACK_ALIASES: dict[str, str] = {
     "AI/ML": "AI_ML",
@@ -92,6 +97,26 @@ def normalize_track(track: str | None) -> str | None:
     return TRACK_ALIASES.get(raw.upper(), TRACK_ALIASES.get(raw, raw))
 
 
+def resolve_scraper_mode(source: dict[str, Any]) -> str:
+    mode = (source.get("scraper_mode") or "").strip().lower()
+    if mode in SCRAPER_MODES:
+        return mode
+    status = (source.get("status") or "").strip().lower()
+    if status == "js_shell":
+        return "playwright"
+    return DEFAULT_SCRAPER_MODE
+
+
+def should_skip_source(source: dict[str, Any], *, allow_js_shell: bool = False) -> bool:
+    status = (source.get("status") or "").strip().lower()
+    if status in QUARANTINED_STATUSES:
+        return True
+    mode = resolve_scraper_mode(source)
+    if mode == "playwright" and not allow_js_shell:
+        return True
+    return False
+
+
 def normalize_sources_tracks(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for src in sources:
@@ -99,5 +124,6 @@ def normalize_sources_tracks(sources: list[dict[str, Any]]) -> list[dict[str, An
         hint = normalize_track(item.get("track_hint"))
         if hint:
             item["track_hint"] = hint
+        item["scraper_mode"] = resolve_scraper_mode(item)
         normalized.append(item)
     return normalized

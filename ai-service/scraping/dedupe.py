@@ -5,9 +5,10 @@ import re
 from typing import Iterable
 from urllib.parse import urlsplit, urlunsplit
 
-from config import TRACK_KEYWORDS
+from config import TRACK_KEYWORDS, normalize_track
 
 TRACK_ORDER = ("AI_ML", "CSE", "ECE_EE")
+HONORIFIC_PREFIX_RE = re.compile(r"^(?:prof\.?|dr\.?|mr\.?|ms\.?|mrs\.?)\s+", re.I)
 
 
 def canonicalize_url(url: str) -> str:
@@ -21,6 +22,11 @@ def canonicalize_url(url: str) -> str:
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, "", ""))
 
 
+def normalize_person_name_for_key(full_name: str | None) -> str:
+    cleaned = HONORIFIC_PREFIX_RE.sub("", (full_name or "").strip().lower())
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", cleaned)).strip()
+
+
 def make_source_key(
     institution_short: str,
     department_raw: str,
@@ -31,7 +37,7 @@ def make_source_key(
     identity = (
         canon_url
         if canon_url.startswith(("http://", "https://"))
-        else re.sub(r"\s+", " ", (full_name or "").strip().lower())
+        else normalize_person_name_for_key(full_name)
     )
     base = "|".join([
         (institution_short or "").strip().lower(),
@@ -64,6 +70,7 @@ def infer_tracks(
 
     matched: list[str] = []
     for track, keywords in TRACK_KEYWORDS.items():
+        norm_track = normalize_track(track) or track
         for kw in keywords:
             token = (kw or "").strip().lower()
             if not token:
@@ -74,11 +81,14 @@ def infer_tracks(
                 else re.escape(token)
             )
             if re.search(pattern, haystack):
-                matched.append(track)
+                if norm_track not in matched:
+                    matched.append(norm_track)
                 break
 
-    if not matched and track_hint in TRACK_KEYWORDS:
-        matched = [track_hint]
+    if not matched and track_hint:
+        hinted = normalize_track(track_hint)
+        if hinted in TRACK_ORDER or hinted in TRACK_KEYWORDS:
+            matched = [hinted]
 
     ordered = [t for t in TRACK_ORDER if t in matched]
     extras = sorted(set(matched) - set(ordered))

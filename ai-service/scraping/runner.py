@@ -21,6 +21,7 @@ from dedupe import (
 from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
 
 try:
+    from .config import resolve_scraper_mode, should_skip_source
     from .quality_guards import (
         clean_text,
         extract_research_areas_from_text,
@@ -29,6 +30,7 @@ try:
         sanitize_research_areas,
     )
 except ImportError:
+    from config import resolve_scraper_mode, should_skip_source
     from quality_guards import (
         clean_text,
         extract_research_areas_from_text,
@@ -112,6 +114,13 @@ def _is_valid_faculty_name(name: str, text: str) -> bool:
     if cleaned.lower().startswith(("professor of practice", "department of", "view profile", "read more")):
         return False
     return bool(NAME_RE.match(cleaned) or ("professor" in text.lower() and len(cleaned.split()) >= 2))
+
+
+def _name_dedupe_key(rec: dict[str, Any]) -> tuple[str, str]:
+    short = (rec.get("institution_short") or "").strip().upper()
+    name = re.sub(r"^(?:prof\.?|dr\.?|mr\.?|ms\.?|mrs\.?)\s+", "", (rec.get("full_name") or "").strip().lower())
+    name = re.sub(r"[^a-z0-9]+", " ", name).strip()
+    return (short, name)
 
 
 def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -> list[dict[str, Any]]:
@@ -241,38 +250,55 @@ async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[s
         )
     }
     verify_ssl = os.getenv("SCRAPE_ALLOW_INSECURE_SSL") != "1"
+    allow_js_shell = os.getenv("SCRAPE_ENABLE_PLAYWRIGHT", "0") == "1"
+    include_quarantined = os.getenv("SCRAPE_INCLUDE_QUARANTINED", "0") == "1"
     all_records: list[dict[str, Any]] = []
 
     async with httpx.AsyncClient(
         headers=headers, timeout=25, follow_redirects=True, verify=verify_ssl
     ) as client:
         for src in sources:
+            if not include_quarantined and should_skip_source(src, allow_js_shell=True):
+                continue
+
             url = src["source_url"]
+            mode = resolve_scraper_mode(src)
+            status = (src.get("status") or "").strip().lower()
             html = ""
-            try:
-                resp = await client.get(url)
-                if resp.status_code < 400 or (resp.status_code == 404 and len(resp.text) > 20000):
-                    content_type = resp.headers.get("content-type", "").lower()
-                    if "pdf" in content_type or url.lower().endswith(".pdf"):
-                        pdf_text = _extract_pdf_text(resp.content)
-                        html = f"<html><body><pre>{pdf_text}</pre></body></html>"
-                    else:
-                        html = resp.text
-            except Exception:
-                html = ""
+
+            if mode != "playwright" or not allow_js_shell:
+                try:
+                    resp = await client.get(url)
+                    if resp.status_code < 400:
+                        content_type = resp.headers.get("content-type", "").lower()
+                        if "pdf" in content_type or url.lower().endswith(".pdf"):
+                            pdf_text = _extract_pdf_text(resp.content)
+                            html = f"<html><body><pre>{pdf_text}</pre></body></html>"
+                        else:
+                            html = resp.text
+                except Exception:
+                    html = ""
 
             parsed = _parse_directory_records(src, html, url) if html else []
-            if not parsed and src.get("status") in {"js_shell", "unverified"}:
+            if not parsed and (mode == "playwright" or status in {"js_shell", "unverified"}):
                 pw_html = await _fetch_playwright_html(url)
                 if pw_html:
                     parsed = _parse_directory_records(src, pw_html, url)
 
             all_records.extend(parsed)
 
-    deduped: dict[str, dict[str, Any]] = {}
+    deduped_by_key: dict[str, dict[str, Any]] = {}
     for rec in all_records:
-        deduped[rec["source_key"]] = rec
-    return list(deduped.values())
+        deduped_by_key[rec["source_key"]] = rec
+
+    deduped_by_name: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in deduped_by_key.values():
+        key = _name_dedupe_key(rec)
+        existing = deduped_by_name.get(key)
+        if existing is None or len(rec.get("research_areas") or []) > len(existing.get("research_areas") or []):
+            deduped_by_name[key] = rec
+
+    return list(deduped_by_name.values())
 
 
 async def _fetch_profile(
@@ -286,15 +312,19 @@ async def _fetch_profile(
     if not url:
         return normalized
 
+    resp: httpx.Response | None = None
     async with sem:
         if delay_seconds > 0:
             await asyncio.sleep(delay_seconds)
         try:
             resp = await client.get(url)
-            if resp.status_code >= 400 and not (resp.status_code == 404 and len(resp.text) > 20000):
+            if resp.status_code >= 400:
                 return normalized
         except Exception:
             return normalized
+
+    if resp is None:
+        return normalized
 
     extracted = enrich_profile_html(resp.text)
     if not normalized.get("email") and extracted.get("email"):

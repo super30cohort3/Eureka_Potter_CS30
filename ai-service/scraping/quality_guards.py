@@ -15,12 +15,13 @@ BAD_NAME_RE = re.compile(
     r"committee|council|board|senate|library|placement|alumni|admission|admissions|academic|"
     r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|"
     r"view\s*profile|read\s*more|download|policy|manual|form|portal|directory|overview|"
-    r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright)\b",
+    r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright|"
+    r"vigilance|officer|ombudsman|cell|systems|security|group|cluster|initiative|project)\b",
     re.I,
 )
 ROLE_ONLY_RE = re.compile(
-    r"^(?:chair|institute|associate|assistant|visiting|emeritus|adjunct)?\s*"
-    r"(?:professor(?:\s+of\s+practice)?|faculty|head(?:\s+of\s+department)?|hod|dean|director)$",
+    r"^(?:chief|chair|institute|associate|assistant|visiting|emeritus|adjunct)?\s*"
+    r"(?:professor(?:\s+of\s+practice)?|faculty|head(?:\s+of\s+department)?|hod|dean|director|officer)$",
     re.I,
 )
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z0-9]+(?:\s[^>]*)?>?|<|>")
@@ -42,8 +43,19 @@ def clean_text(value: str | None) -> str:
     return " ".join(stripped.split()).strip(" .:-;,")
 
 
-def is_valid_faculty_name(name: str | None, context_text: str = "") -> bool:
+def normalize_faculty_name(name: str | None) -> str:
     cleaned = clean_text(name)
+    if not cleaned:
+        return ""
+    if cleaned.isupper():
+        cleaned = cleaned.title()
+        cleaned = re.sub(r"\bDr\.\s+", "Dr. ", cleaned)
+        cleaned = re.sub(r"\bProf\.\s+", "Prof. ", cleaned)
+    return cleaned
+
+
+def is_valid_faculty_name(name: str | None, context_text: str = "") -> bool:
+    cleaned = normalize_faculty_name(name)
     if not cleaned or len(cleaned) < 4 or len(cleaned) > 80:
         return False
     if "&" in cleaned or any(ch.isdigit() for ch in cleaned):
@@ -120,7 +132,7 @@ def normalize_tracks(tracks: Iterable[str] | None) -> list[str]:
 
 def normalize_professor_record(rec: dict) -> dict | None:
     out = dict(rec)
-    name = clean_text(out.get("full_name"))
+    name = normalize_faculty_name(out.get("full_name"))
     snippet = clean_text(out.get("raw_snippet") or out.get("bio") or "")
     if not is_valid_faculty_name(name, snippet):
         return None

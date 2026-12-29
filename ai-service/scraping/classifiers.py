@@ -62,12 +62,37 @@ TRACK_KEYWORDS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_TRACK_ALIASES: dict[str, str] = {
+    "AI": "AI_ML",
+    "ML": "AI_ML",
+    "AIML": "AI_ML",
+    "AI_ML": "AI_ML",
+    "AI/ML": "AI_ML",
+    "ECE": "ECE_EE",
+    "EE": "ECE_EE",
+    "EEE": "ECE_EE",
+    "ECE_EE": "ECE_EE",
+    "ECE/EE": "ECE_EE",
+    "CSE": "CSE",
+    "CS": "CSE",
+    "COMPUTER_SCIENCE": "CSE",
+}
+
 _WORD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     track: [re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.I) for kw in kws]
     for track, kws in TRACK_KEYWORDS.items()
 }
 
 TRACK_ORDER = ("AI_ML", "CSE", "ECE_EE")
+
+
+def _normalize_hint(value: str | None) -> str | None:
+    if not value:
+        return None
+    cleaned = re.sub(r"[\s-]+", "_", value.strip()).upper()
+    if cleaned in TRACK_KEYWORDS:
+        return cleaned
+    return _TRACK_ALIASES.get(cleaned) or _TRACK_ALIASES.get(value.strip().upper())
 
 
 def infer_tracks(
@@ -97,10 +122,13 @@ def infer_tracks(
 
     selected = {track for track, score in scores.items() if score > 0}
 
-    if not selected and track_hint in scores:
-        selected.add(track_hint)
+    norm_hint = _normalize_hint(track_hint)
+    if not selected and norm_hint in scores:
+        selected.add(norm_hint)
 
     ordered = [t for t in TRACK_ORDER if t in selected]
     if ordered:
         return ordered
-    return [default_track] if default_track in scores else []
+
+    norm_default = _normalize_hint(default_track)
+    return [norm_default] if norm_default in scores else []
