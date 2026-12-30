@@ -23,7 +23,8 @@ def upsert_professors_pg(
     INSERT INTO professors (
         source_key, full_name, designation, institution,
         institution_short, institution_type, state_or_city, country,
-        department_raw, tracks, research_areas, lab_name, email,
+        department_raw, tracks, research_areas, research_domains,
+        lab_name, projects, opening_summary, email,
         profile_url, scholar_or_dblp_url, accepting_students,
         embedding_text, source, source_url, scraped_at,
         raw_hash, status, payload
@@ -31,8 +32,9 @@ def upsert_professors_pg(
     VALUES (
         %(source_key)s, %(full_name)s, %(designation)s, %(institution)s,
         %(institution_short)s, %(institution_type)s, %(state_or_city)s, %(country)s,
-        %(department_raw)s, %(tracks)s, %(research_areas)s, %(lab_name)s,
-        %(email)s, %(profile_url)s, %(scholar_or_dblp_url)s, %(accepting_students)s,
+        %(department_raw)s, %(tracks)s, %(research_areas)s, %(research_domains)s,
+        %(lab_name)s, %(projects)s, %(opening_summary)s, %(email)s,
+        %(profile_url)s, %(scholar_or_dblp_url)s, %(accepting_students)s,
         %(embedding_text)s, %(source)s, %(source_url)s, %(scraped_at)s,
         %(raw_hash)s, %(status)s, %(payload)s
     )
@@ -45,14 +47,32 @@ def upsert_professors_pg(
         state_or_city = EXCLUDED.state_or_city,
         country = EXCLUDED.country,
         department_raw = EXCLUDED.department_raw,
-        tracks = EXCLUDED.tracks,
+        tracks = CASE
+            WHEN jsonb_typeof(EXCLUDED.tracks) = 'array'
+                 AND jsonb_array_length(EXCLUDED.tracks) > 0
+            THEN EXCLUDED.tracks
+            ELSE professors.tracks
+        END,
         research_areas = CASE
             WHEN jsonb_typeof(EXCLUDED.research_areas) = 'array'
                  AND jsonb_array_length(EXCLUDED.research_areas) > 0
             THEN EXCLUDED.research_areas
             ELSE professors.research_areas
         END,
+        research_domains = CASE
+            WHEN jsonb_typeof(EXCLUDED.research_domains) = 'array'
+                 AND jsonb_array_length(EXCLUDED.research_domains) > 0
+            THEN EXCLUDED.research_domains
+            ELSE professors.research_domains
+        END,
         lab_name = COALESCE(EXCLUDED.lab_name, professors.lab_name),
+        projects = CASE
+            WHEN jsonb_typeof(EXCLUDED.projects) = 'array'
+                 AND jsonb_array_length(EXCLUDED.projects) > 0
+            THEN EXCLUDED.projects
+            ELSE professors.projects
+        END,
+        opening_summary = COALESCE(EXCLUDED.opening_summary, professors.opening_summary),
         email = COALESCE(EXCLUDED.email, professors.email),
         profile_url = COALESCE(EXCLUDED.profile_url, professors.profile_url),
         scholar_or_dblp_url = COALESCE(
@@ -80,19 +100,28 @@ def upsert_professors_pg(
             for rec in records:
                 tracks = rec.get("tracks") or []
                 areas = rec.get("research_areas") or []
+                domains = rec.get("research_domains") or []
+                projects = rec.get("projects") or []
+                country = rec.get("country") or "India"
+                inst_type = rec.get("institution_type") or (
+                    "global" if country != "India" else "public"
+                )
                 params = {
                     "source_key": rec["source_key"],
                     "full_name": rec.get("full_name"),
                     "designation": rec.get("designation"),
                     "institution": rec.get("institution"),
                     "institution_short": rec.get("institution_short"),
-                    "institution_type": rec.get("institution_type"),
+                    "institution_type": inst_type,
                     "state_or_city": rec.get("state_or_city"),
-                    "country": rec.get("country") or "India",
+                    "country": country,
                     "department_raw": rec.get("department_raw"),
                     "tracks": Jsonb(tracks),
                     "research_areas": Jsonb(areas),
+                    "research_domains": Jsonb(domains),
                     "lab_name": rec.get("lab_name"),
+                    "projects": Jsonb(projects),
+                    "opening_summary": rec.get("opening_summary"),
                     "email": rec.get("email"),
                     "profile_url": rec.get("profile_url"),
                     "scholar_or_dblp_url": rec.get("scholar_or_dblp_url"),

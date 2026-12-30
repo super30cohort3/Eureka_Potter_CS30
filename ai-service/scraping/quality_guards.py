@@ -4,11 +4,12 @@ import hashlib
 import html as _html
 import json
 import re
-from typing import Iterable
+from typing import Any, Iterable
 
 from bs4 import BeautifulSoup
 
 ALLOWED_TRACKS = {"AI_ML", "CSE", "ECE_EE"}
+ALLOWED_PROJECT_STATUSES = {"ongoing", "past", "unknown"}
 
 BAD_NAME_RE = re.compile(
     r"\b(rules|guidelines|dean|deans|office|offices|department|center|centre|lab|laboratory|"
@@ -28,6 +29,10 @@ HTML_TAG_RE = re.compile(r"</?[a-zA-Z0-9]+(?:\s[^>]*)?>?|<|>")
 AREA_CUE_RE = re.compile(
     r"(?:research\s*(?:areas?|interests?|topics?)|areas?\s*of\s*(?:interest|specialization|research)|"
     r"specialization|domains?)\s*[:\-–—]\s*([^\n]+)",
+    re.I,
+)
+PROJECT_NOISE_RE = re.compile(
+    r"\b(?:view\s*more|read\s*more|cookie\s*policy|privacy\s*policy|skip\s*to\s*content|login|sign\s*in)\b",
     re.I,
 )
 
@@ -95,6 +100,32 @@ def sanitize_research_areas(areas: Iterable[str] | None, max_items: int = 12) ->
     return out
 
 
+def sanitize_projects(projects: Iterable[Any] | None, max_items: int = 10) -> list[dict[str, str | None]]:
+    if not projects:
+        return []
+    out: list[dict[str, str | None]] = []
+    seen: set[str] = set()
+    for item in projects:
+        if not isinstance(item, dict):
+            continue
+        title = clean_text(str(item.get("title") or ""))
+        if len(title) < 6 or len(title) > 220 or PROJECT_NOISE_RE.search(title):
+            continue
+        low = title.lower()
+        if low in seen:
+            continue
+        status = str(item.get("status") or "unknown").strip().lower()
+        if status not in ALLOWED_PROJECT_STATUSES:
+            status = "unknown"
+        source_url = item.get("source_url")
+        clean_url = str(source_url).strip() if isinstance(source_url, str) and source_url.strip() else None
+        seen.add(low)
+        out.append({"title": title, "status": status, "source_url": clean_url})
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def extract_research_areas_from_text(text: str | None, max_items: int = 12) -> list[str]:
     plain = clean_text(text)
     if not plain:
@@ -145,16 +176,47 @@ def normalize_professor_record(rec: dict) -> dict | None:
     designation = clean_text(out.get("designation"))
     institution_short = clean_text(out.get("institution_short"))
     department_raw = clean_text(out.get("department_raw")) or institution_short
+    country = clean_text(out.get("country")) or "India"
+    institution_type = clean_text(out.get("institution_type")) or "public"
+    lab_name = clean_text(out.get("lab_name")) or None
+    opening_summary = clean_text(out.get("opening_summary")) or None
+    accepting_students = out.get("accepting_students")
+    if accepting_students not in (True, False, None):
+        accepting_students = None
+    projects = sanitize_projects(out.get("projects"))
+
+    domains: list[str] = []
+    if isinstance(out.get("research_domains"), list):
+        for d in out["research_domains"]:
+            val = clean_text(str(d)).upper()
+            if val and val not in domains:
+                domains.append(val)
 
     out["full_name"] = name
     out["designation"] = designation
+    out["country"] = country
+    out["institution_type"] = institution_type
+    out["lab_name"] = lab_name
+    out["opening_summary"] = opening_summary
+    out["accepting_students"] = accepting_students
+    out["projects"] = projects
     out["research_areas"] = areas
+    out["research_domains"] = domains
     out["tracks"] = tracks
     out["status"] = "active"
-    out["embedding_text"] = (
-        f"{name} | {designation} | {institution_short} | {department_raw} | "
-        f"tracks={','.join(tracks)} | areas={', '.join(areas)}"
-    ).strip(" |")
+
+    embedding_parts = [
+        name,
+        designation,
+        institution_short,
+        department_raw,
+        country,
+        f"lab={lab_name}" if lab_name else "",
+        f"tracks={','.join(tracks)}" if tracks else "",
+        f"domains={','.join(domains)}" if domains else "",
+        f"areas={', '.join(areas)}" if areas else "",
+    ]
+    out["embedding_text"] = " | ".join(p for p in embedding_parts if p)
 
     basis = json.dumps(
         {
@@ -163,8 +225,15 @@ def normalize_professor_record(rec: dict) -> dict | None:
             "designation": designation,
             "email": out.get("email"),
             "profile_url": out.get("profile_url"),
+            "country": country,
+            "institution_type": institution_type,
+            "lab_name": lab_name,
+            "opening_summary": opening_summary,
+            "accepting_students": accepting_students,
+            "projects": projects,
             "tracks": tracks,
             "research_areas": areas,
+            "research_domains": domains,
             "status": "active",
             "raw_snippet": snippet,
         },

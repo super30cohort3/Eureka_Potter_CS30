@@ -103,16 +103,26 @@ def build_embedding_text(
     research_areas: list[str],
     designation: str | None = None,
     full_name: str | None = None,
+    *,
+    country: str | None = None,
+    research_domains: Iterable[str] = (),
+    opening_summary: str | None = None,
 ) -> str:
     parts = [
         (full_name or "").strip(),
         (designation or "").strip(),
         (institution_short or "").strip(),
         (department_raw or "").strip(),
+        (country or "").strip(),
         ", ".join(t for t in tracks if t),
     ]
     if lab_name and lab_name.strip():
-        parts.append(lab_name.strip())
+        parts.append(f"lab={lab_name.strip()}")
+    domains = [d.strip() for d in research_domains if d and d.strip()]
+    if domains:
+        parts.append(f"domains={', '.join(domains)}")
     if research_areas:
         parts.append(", ".join(a.strip() for a in research_areas if a and a.strip()))
+    if opening_summary and opening_summary.strip():
+        parts.append(f"opening={opening_summary.strip()}")
     return " | ".join(p for p in parts if p)

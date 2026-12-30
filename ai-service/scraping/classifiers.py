@@ -19,6 +19,11 @@ TRACK_KEYWORDS: dict[str, tuple[str, ...]] = {
         "pattern recognition",
         "bayesian",
         "multimodal",
+        "foundation models",
+        "diffusion",
+        "alignment",
+        "interpretability",
+        "embodied ai",
         "ai/ml",
         "ml",
         "ai",
@@ -38,8 +43,14 @@ TRACK_KEYWORDS: dict[str, tuple[str, ...]] = {
         "control systems",
         "power systems",
         "power electronics",
+        "power grids",
         "instrumentation",
         "microelectronics",
+        "accelerators",
+        "eda",
+        "silicon photonics",
+        "mmwave",
+        "neuromorphic",
         "ece",
         "eee",
     ),
@@ -58,6 +69,15 @@ TRACK_KEYWORDS: dict[str, tuple[str, ...]] = {
         "computer networks",
         "cloud",
         "hpc",
+        "verification",
+        "formal methods",
+        "program analysis",
+        "program synthesis",
+        "storage",
+        "hci",
+        "visualization",
+        "quantum computing",
+        "quantum",
         "cse",
     ),
 }
@@ -85,11 +105,142 @@ _WORD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
 
 TRACK_ORDER = ("AI_ML", "CSE", "ECE_EE")
 
+RESEARCH_DOMAIN_ORDER: tuple[str, ...] = (
+    "AI_FOUNDATION_MODELS",
+    "VISION_GRAPHICS_XR",
+    "ROBOTICS_EMBODIED_AI",
+    "SYSTEMS_CLOUD_COMPILERS",
+    "SECURITY_PRIVACY",
+    "DATA_DB_IR",
+    "THEORY_QUANTUM",
+    "HCI_COMPUTATIONAL_SOCIAL",
+    "HARDWARE_CHIPS_PHOTONICS",
+    "BIO_SCIENCE_AI",
+)
+
+RESEARCH_DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "AI_FOUNDATION_MODELS": (
+        "foundation models",
+        "large language models",
+        "llm",
+        "generative ai",
+        "diffusion",
+        "multimodal",
+        "reinforcement learning",
+        "alignment",
+        "interpretability",
+        "agentic",
+        "machine learning",
+        "deep learning",
+    ),
+    "VISION_GRAPHICS_XR": (
+        "computer vision",
+        "3d reconstruction",
+        "computer graphics",
+        "rendering",
+        "differentiable rendering",
+        "augmented reality",
+        "virtual reality",
+        "xr",
+        "image processing",
+    ),
+    "ROBOTICS_EMBODIED_AI": (
+        "robotics",
+        "embodied ai",
+        "manipulation",
+        "autonomous systems",
+        "autonomous",
+        "slam",
+        "motion planning",
+        "control systems",
+    ),
+    "SYSTEMS_CLOUD_COMPILERS": (
+        "distributed systems",
+        "operating systems",
+        "compilers",
+        "program analysis",
+        "program synthesis",
+        "storage",
+        "cloud",
+        "hpc",
+        "virtualization",
+        "computer networks",
+        "networking",
+    ),
+    "SECURITY_PRIVACY": (
+        "cybersecurity",
+        "security",
+        "cryptography",
+        "formal verification",
+        "formal methods",
+        "privacy",
+        "adversarial ml",
+        "systems security",
+    ),
+    "DATA_DB_IR": (
+        "databases",
+        "query engines",
+        "data management",
+        "information retrieval",
+        "natural language",
+        "nlp",
+        "graph mining",
+        "recommender systems",
+        "data science",
+    ),
+    "THEORY_QUANTUM": (
+        "algorithms",
+        "complexity theory",
+        "theoretical computer science",
+        "quantum computing",
+        "quantum information",
+        "optimization",
+    ),
+    "HCI_COMPUTATIONAL_SOCIAL": (
+        "hci",
+        "human-computer interaction",
+        "visualization",
+        "accessibility",
+        "computational social science",
+        "fairness",
+        "algorithmic policy",
+    ),
+    "HARDWARE_CHIPS_PHOTONICS": (
+        "vlsi",
+        "eda",
+        "hardware accelerators",
+        "accelerators",
+        "silicon photonics",
+        "photonics",
+        "rf",
+        "mmwave",
+        "microwave",
+        "antenna",
+        "semiconductor",
+        "power electronics",
+        "power grids",
+        "neuromorphic",
+    ),
+    "BIO_SCIENCE_AI": (
+        "computational biology",
+        "bioinformatics",
+        "ai for science",
+        "scientific computing",
+        "climate modeling",
+        "structural biology",
+    ),
+}
+
+_DOMAIN_PATTERNS: dict[str, list[re.Pattern[str]]] = {
+    domain: [re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.I) for kw in kws]
+    for domain, kws in RESEARCH_DOMAIN_KEYWORDS.items()
+}
+
 
 def _normalize_hint(value: str | None) -> str | None:
     if not value:
         return None
-    cleaned = re.sub(r"[\s-]+", "_", value.strip()).upper()
+    cleaned = re.sub(r"[\s/-]+", "_", value.strip()).upper()
     if cleaned in TRACK_KEYWORDS:
         return cleaned
     return _TRACK_ALIASES.get(cleaned) or _TRACK_ALIASES.get(value.strip().upper())
@@ -132,3 +283,34 @@ def infer_tracks(
 
     norm_default = _normalize_hint(default_track)
     return [norm_default] if norm_default in scores else []
+
+
+def map_research_domains(
+    research_areas: Iterable[str] = (),
+    *,
+    department_raw: str | None = None,
+    designation: str | None = None,
+    snippet: str | None = None,
+    max_domains: int = 4,
+) -> list[str]:
+    corpus = " ".join(
+        part
+        for part in (
+            " ".join(a for a in research_areas if a),
+            snippet or "",
+            designation or "",
+            department_raw or "",
+        )
+        if part
+    )
+    if not corpus.strip():
+        return []
+
+    scores: dict[str, int] = {
+        domain: sum(1 for pat in patterns if pat.search(corpus))
+        for domain, patterns in _DOMAIN_PATTERNS.items()
+    }
+
+    matched = [domain for domain in RESEARCH_DOMAIN_ORDER if scores.get(domain, 0) > 0]
+    matched.sort(key=lambda d: (-scores[d], RESEARCH_DOMAIN_ORDER.index(d)))
+    return matched[:max_domains] if max_domains > 0 else matched

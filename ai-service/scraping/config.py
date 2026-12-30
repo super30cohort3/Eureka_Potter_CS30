@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-INSTITUTION_TYPES = {"IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU", "STATE_TECH"}
+INSTITUTION_TYPES = {"IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU", "STATE_TECH", "GLOBAL"}
 
 SCRAPER_MODES = {"http", "playwright", "manual_seed"}
 DEFAULT_SCRAPER_MODE = "http"
-RUNNABLE_STATUSES = {"verified", "js_shell"}
+RUNNABLE_STATUSES = {"verified", "js_shell", "unverified"}
 QUARANTINED_STATUSES = {"soft_404", "blocked_403", "needs_url_check"}
 
 TRACK_ALIASES: dict[str, str] = {
@@ -19,6 +19,7 @@ TRACK_ALIASES: dict[str, str] = {
     "ML": "AI_ML",
     "ECE": "ECE_EE",
     "EE": "ECE_EE",
+    "EEE": "ECE_EE",
     "ECE/EE": "ECE_EE",
     "ECE-EE": "ECE_EE",
     "ECE_EE": "ECE_EE",
@@ -43,6 +44,12 @@ TRACK_KEYWORDS: dict[str, list[str]] = {
         "generative",
         "agentic",
         "neural",
+        "foundation models",
+        "multimodal",
+        "diffusion",
+        "alignment",
+        "interpretability",
+        "embodied ai",
     ],
     "ECE_EE": [
         "vlsi",
@@ -62,6 +69,12 @@ TRACK_KEYWORDS: dict[str, list[str]] = {
         "optical",
         "radar",
         "iot",
+        "accelerators",
+        "eda",
+        "silicon photonics",
+        "mmwave",
+        "neuromorphic",
+        "power grids",
     ],
     "CSE": [
         "algorithms",
@@ -78,7 +91,13 @@ TRACK_KEYWORDS: dict[str, list[str]] = {
         "theory",
         "programming languages",
         "program analysis",
+        "program synthesis",
         "quantum computing",
+        "verification",
+        "formal methods",
+        "storage",
+        "hci",
+        "visualization",
     ],
 }
 
@@ -107,9 +126,16 @@ def resolve_scraper_mode(source: dict[str, Any]) -> str:
     return DEFAULT_SCRAPER_MODE
 
 
-def should_skip_source(source: dict[str, Any], *, allow_js_shell: bool = False) -> bool:
+def should_skip_source(
+    source: dict[str, Any],
+    *,
+    allow_js_shell: bool = False,
+    allow_unverified: bool = False,
+) -> bool:
     status = (source.get("status") or "").strip().lower()
     if status in QUARANTINED_STATUSES:
+        return True
+    if status == "unverified" and not allow_unverified:
         return True
     mode = resolve_scraper_mode(source)
     if mode == "playwright" and not allow_js_shell:

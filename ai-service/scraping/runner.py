@@ -21,21 +21,25 @@ from dedupe import (
 from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
 
 try:
+    from .classifiers import map_research_domains
     from .config import resolve_scraper_mode, should_skip_source
     from .quality_guards import (
         clean_text,
         extract_research_areas_from_text,
         is_valid_faculty_name as _guarded_valid_name,
         normalize_professor_record,
+        sanitize_projects,
         sanitize_research_areas,
     )
 except ImportError:
+    from classifiers import map_research_domains
     from config import resolve_scraper_mode, should_skip_source
     from quality_guards import (
         clean_text,
         extract_research_areas_from_text,
         is_valid_faculty_name as _guarded_valid_name,
         normalize_professor_record,
+        sanitize_projects,
         sanitize_research_areas,
     )
 
@@ -130,6 +134,8 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
 
     short = source["institution_short"]
     institution = source["institution"]
+    country = clean_text(source.get("country")) or "India"
+    institution_type = clean_text(source.get("institution_type")) or ("global" if country != "India" else "public")
     track_hint = source.get("track_hint", "CSE")
     department_raw = f"{short} {track_hint}"
 
@@ -165,13 +171,16 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             "designation": designation,
             "institution": institution,
             "institution_short": short,
-            "institution_type": "public",
-            "state_or_city": "India",
-            "country": "India",
+            "institution_type": institution_type,
+            "state_or_city": country,
+            "country": country,
             "department_raw": department_raw,
             "track_hint": track_hint,
             "research_areas": research_areas,
+            "research_domains": [],
             "lab_name": None,
+            "projects": [],
+            "opening_summary": None,
             "email": email,
             "profile_url": profile_url,
             "scholar_or_dblp_url": None,
@@ -196,8 +205,22 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     dept = out.get("department_raw") or short
     full_name = clean_text(out.get("full_name") or "")
     profile_url = out.get("profile_url")
+    country = clean_text(out.get("country")) or "India"
+    institution_type = clean_text(out.get("institution_type")) or ("global" if country != "India" else "public")
+    lab_name = clean_text(out.get("lab_name")) or None
+    projects = sanitize_projects(out.get("projects"))
+    opening_summary = clean_text(out.get("opening_summary")) or None
+    accepting_students = out.get("accepting_students")
+    if accepting_students not in (True, False, None):
+        accepting_students = None
 
     out["full_name"] = full_name
+    out["country"] = country
+    out["institution_type"] = institution_type
+    out["lab_name"] = lab_name
+    out["projects"] = projects
+    out["opening_summary"] = opening_summary
+    out["accepting_students"] = accepting_students
     out["research_areas"] = sanitize_research_areas(out.get("research_areas") or [])
     out["status"] = "active"
     out["source_key"] = out.get("source_key") or make_source_key(short, dept, full_name, profile_url)
@@ -208,14 +231,23 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         snippet=out.get("raw_snippet"),
         track_hint=out.get("track_hint"),
     )
+    out["research_domains"] = map_research_domains(
+        out["research_areas"],
+        department_raw=dept,
+        designation=out.get("designation"),
+        snippet=out.get("raw_snippet"),
+    )
     out["embedding_text"] = build_embedding_text(
         institution_short=short,
         department_raw=dept,
         tracks=out["tracks"],
-        lab_name=out.get("lab_name"),
+        lab_name=lab_name,
         research_areas=out["research_areas"],
         designation=out.get("designation"),
         full_name=full_name,
+        country=country,
+        research_domains=out["research_domains"],
+        opening_summary=opening_summary,
     )
     hash_basis = json.dumps(
         {
@@ -224,8 +256,15 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
             "designation": out.get("designation"),
             "email": out.get("email"),
             "profile_url": profile_url,
+            "country": country,
+            "institution_type": institution_type,
+            "lab_name": lab_name,
+            "projects": projects,
+            "opening_summary": opening_summary,
+            "accepting_students": accepting_students,
             "tracks": out["tracks"],
             "research_areas": out["research_areas"],
+            "research_domains": out["research_domains"],
             "status": "active",
             "raw_snippet": out.get("raw_snippet") or "",
         },
@@ -239,6 +278,18 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         return None
     out.update(guarded)
     out["status"] = "active"
+    out["country"] = country
+    out["institution_type"] = institution_type
+    out["lab_name"] = lab_name
+    out["projects"] = projects
+    out["opening_summary"] = opening_summary
+    out["accepting_students"] = accepting_students
+    out["research_domains"] = map_research_domains(
+        out.get("research_areas") or [],
+        department_raw=dept,
+        designation=out.get("designation"),
+        snippet=out.get("raw_snippet"),
+    )
     return out
 
 
@@ -258,7 +309,9 @@ async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[s
         headers=headers, timeout=25, follow_redirects=True, verify=verify_ssl
     ) as client:
         for src in sources:
-            if not include_quarantined and should_skip_source(src, allow_js_shell=True):
+            if not include_quarantined and should_skip_source(
+                src, allow_js_shell=True, allow_unverified=True
+            ):
                 continue
 
             url = src["source_url"]
@@ -326,17 +379,25 @@ async def _fetch_profile(
     if resp is None:
         return normalized
 
-    extracted = enrich_profile_html(resp.text)
+    extracted = enrich_profile_html(resp.text, base_url=url)
     if not normalized.get("email") and extracted.get("email"):
         normalized["email"] = extracted["email"]
     if not normalized.get("designation") and extracted.get("designation"):
-        normalized["designation"] = clean_text(extracted["designation"])
+        normalized["designation"] = clean_text(str(extracted["designation"]))
     if not normalized.get("research_areas"):
         areas = sanitize_research_areas(
             extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
         )
         if areas:
             normalized["research_areas"] = areas
+    if not normalized.get("lab_name") and extracted.get("lab_name"):
+        normalized["lab_name"] = extracted["lab_name"]
+    if not normalized.get("projects") and extracted.get("projects"):
+        normalized["projects"] = extracted["projects"]
+    if not normalized.get("opening_summary") and extracted.get("opening_summary"):
+        normalized["opening_summary"] = extracted["opening_summary"]
+    if normalized.get("accepting_students") is None and extracted.get("accepting_students") is not None:
+        normalized["accepting_students"] = extracted["accepting_students"]
 
     return _normalize_record(normalized) or normalized
 
@@ -396,8 +457,12 @@ if __name__ == "__main__":
     with_email = sum(1 for r in result if r.get("email"))
     with_desig = sum(1 for r in result if r.get("designation"))
     with_areas = sum(1 for r in result if r.get("research_areas"))
+    with_domains = sum(1 for r in result if r.get("research_domains"))
+    with_labs = sum(1 for r in result if r.get("lab_name"))
+    with_projects = sum(1 for r in result if r.get("projects"))
     inst_count = len({r.get("institution_short") for r in result})
     print(
         f"Rows={len(result)} | Institutions={inst_count} | "
-        f"email={with_email} | designation={with_desig} | research_areas={with_areas}"
+        f"email={with_email} | designation={with_desig} | research_areas={with_areas} | "
+        f"domains={with_domains} | labs={with_labs} | projects={with_projects}"
     )

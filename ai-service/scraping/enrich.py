@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import unquote
+from typing import Any
+from urllib.parse import unquote, urljoin
 
 from bs4 import BeautifulSoup
 
 try:
-    from .quality_guards import clean_text, sanitize_research_areas
+    from .quality_guards import clean_text, sanitize_projects, sanitize_research_areas
 except ImportError:
-    from quality_guards import clean_text, sanitize_research_areas
+    from quality_guards import clean_text, sanitize_projects, sanitize_research_areas
 
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 IGNORED_EMAIL_PREFIXES = ("noreply@", "no-reply@", "donotreply@", "webmaster@", "admin@")
@@ -33,6 +34,38 @@ RESEARCH_HEADING_KEYS = (
     "research focus",
     "specialization",
     "research topics",
+)
+
+PROJECT_HEADING_KEYS = (
+    "research project",
+    "sponsored project",
+    "funded project",
+    "current project",
+    "ongoing project",
+    "completed project",
+    "past project",
+    "selected project",
+    "projects",
+)
+
+LAB_CUE_RE = re.compile(r"\b(?:lab|laboratory|research\s+group|center|centre)\b", re.I)
+LAB_REJECT_RE = re.compile(
+    r"\b(?:department\s+of|faculty\s+directory|home|login|contact|privacy|cookie|nirf|rti)\b",
+    re.I,
+)
+PROJECT_STOP_RE = re.compile(
+    r"\b(?:publications?|courses?|teaching|awards?|patents?|students?|contact|biography|bio)\b\s*[:\-]?",
+    re.I,
+)
+OPENING_POSITIVE_RE = re.compile(
+    r"[^.!?\n]*(?:\b(?:accepting|recruiting|hiring|looking\s+for|seeking|open\s+positions?|vacancies|openings?)\b"
+    r"[^.!?\n]*\b(?:intern|internship|phd|ms|m\.?tech|ra|jrf|srf|postdoc|student|fellow)\b"
+    r"|\b(?:summer\s+internship|research\s+intern(?:ship)?|phd\s+openings?)\b)[^.!?\n]*",
+    re.I,
+)
+OPENING_NEGATIVE_RE = re.compile(
+    r"\b(?:not\s+(?:currently\s+)?accepting|no\s+(?:current\s+)?openings?|positions?\s+filled|closed)\b",
+    re.I,
 )
 
 _OBFUSCATED_AT_RE = re.compile(r"\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+)\s*", re.I)
@@ -111,17 +144,136 @@ def extract_research_areas(soup: BeautifulSoup, max_items: int = 12) -> list[str
     return sanitize_research_areas(collected, max_items=max_items)
 
 
-def enrich_profile_html(html: str) -> dict[str, object]:
+def extract_lab_name(soup: BeautifulSoup, base_url: str | None = None) -> str | None:
+    for anchor in soup.select("a[href]"):
+        label = clean_text(anchor.get_text(" ", strip=True))
+        if not label or len(label) < 4 or len(label) > 90:
+            continue
+        if LAB_REJECT_RE.search(label):
+            continue
+        if LAB_CUE_RE.search(label):
+            href = str(anchor.get("href") or "").strip()
+            if base_url and href and not href.startswith(("#", "mailto:", "javascript:")):
+                _ = urljoin(base_url, href)
+            return label
+
+    for heading in soup.find_all(["h2", "h3", "h4", "strong", "dt"]):
+        label = clean_text(heading.get_text(" ", strip=True))
+        if 4 <= len(label) <= 90 and LAB_CUE_RE.search(label) and not LAB_REJECT_RE.search(label):
+            return label
+    return None
+
+
+def _infer_project_status(heading_label: str, item_text: str) -> str:
+    combined = f"{heading_label} {item_text}".lower()
+    if any(tok in combined for tok in ("completed", "past", "former", "concluded", "archive")):
+        return "past"
+    if any(tok in combined for tok in ("ongoing", "current", "active", "present", "sponsored")):
+        return "ongoing"
+    return "unknown"
+
+
+def extract_projects(
+    soup: BeautifulSoup,
+    base_url: str | None = None,
+    max_items: int = 10,
+) -> list[dict[str, str | None]]:
+    projects: list[dict[str, str | None]] = []
+    seen_titles: set[str] = set()
+
+    for heading in soup.find_all(["h1", "h2", "h3", "h4", "strong", "dt", "th"]):
+        heading_label = clean_text(heading.get_text(" ", strip=True)).lower()
+        if not heading_label or len(heading_label) > 80:
+            continue
+        if not any(key in heading_label for key in PROJECT_HEADING_KEYS):
+            continue
+
+        container = heading.find_next_sibling(["ul", "ol", "table", "div", "dd", "td"])
+        if container is None and heading.parent is not None:
+            container = heading.parent.find_next_sibling(["ul", "ol", "table", "div", "dd", "td"])
+        if container is None:
+            continue
+
+        nodes = container.find_all(["li", "tr"]) or [container]
+        for node in nodes:
+            raw_text = clean_text(node.get_text(" ", strip=True))
+            if not raw_text:
+                continue
+            title = PROJECT_STOP_RE.split(raw_text, maxsplit=1)[0].strip(" -–—:;,")
+            if len(title) < 8 or len(title) > 220:
+                continue
+            low = title.lower()
+            if low in seen_titles or LAB_REJECT_RE.search(low):
+                continue
+
+            link = node.find("a", href=True)
+            href = str(link["href"]).strip() if link else ""
+            source_url = (
+                urljoin(base_url, href)
+                if base_url and href and not href.startswith(("#", "mailto:", "javascript:"))
+                else None
+            )
+
+            seen_titles.add(low)
+            projects.append({
+                "title": title,
+                "status": _infer_project_status(heading_label, raw_text),
+                "source_url": source_url,
+            })
+            if len(projects) >= max_items:
+                return sanitize_projects(projects, max_items=max_items)
+
+    return sanitize_projects(projects, max_items=max_items)
+
+
+def extract_opening_summary(text: str, max_chars: int = 240) -> str | None:
+    compact = " ".join((text or "").split())
+    if not compact:
+        return None
+    match = OPENING_POSITIVE_RE.search(compact)
+    if not match:
+        return None
+    snippet = clean_text(match.group(0))
+    if not snippet:
+        return None
+    return snippet[:max_chars].rstrip(" ,;")
+
+
+def infer_accepting_students(text: str, opening_summary: str | None = None) -> bool | None:
+    haystack = " ".join(part for part in (opening_summary or "", text or "") if part)
+    if not haystack.strip():
+        return None
+    if OPENING_NEGATIVE_RE.search(haystack):
+        return False
+    if opening_summary or OPENING_POSITIVE_RE.search(haystack):
+        return True
+    return None
+
+
+def enrich_profile_html(html: str, base_url: str | None = None) -> dict[str, Any]:
     if not html or not html.strip():
-        return {"email": None, "designation": None, "research_areas": []}
+        return {
+            "email": None,
+            "designation": None,
+            "research_areas": [],
+            "lab_name": None,
+            "projects": [],
+            "opening_summary": None,
+            "accepting_students": None,
+        }
 
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript", "nav", "footer"]):
         tag.decompose()
 
     text = clean_text(soup.get_text(" ", strip=True))
+    opening_summary = extract_opening_summary(text)
     return {
         "email": extract_email(soup, text),
         "designation": extract_designation(text),
         "research_areas": extract_research_areas(soup),
+        "lab_name": extract_lab_name(soup, base_url=base_url),
+        "projects": extract_projects(soup, base_url=base_url),
+        "opening_summary": opening_summary,
+        "accepting_students": infer_accepting_students(text, opening_summary),
     }
