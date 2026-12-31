@@ -9,7 +9,7 @@ import {
 import { BrandMark } from '../components/BrandMark.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ChatbotWidget } from '../components/ChatbotWidget.jsx';
-import { listProfessors } from '../services/professorApi.js';
+import { ProfessorsPage } from './ProfessorsPage.jsx';
 
 const features = [
   { icon: Search, title: 'Discover research', text: 'Explore research interests, publications and projects beyond the boundaries of your own institution.', color: 'lavender', tag: 'Explore' },
@@ -116,6 +116,7 @@ function LandingHeader({ isAuthenticated }) {
         {links.map(([label, href]) => href.startsWith('#')
           ? <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>
           : <Link key={href} to={isAuthenticated ? href : '/login'} onClick={() => setOpen(false)}>{label}</Link>)}
+        <Link className="nav-account" to={isAuthenticated ? '/dashboard' : '/login'} onClick={() => setOpen(false)}>{isAuthenticated ? 'Dashboard' : 'Sign in'}</Link>
       </nav>
       <button className="menu-toggle" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
     </header>
@@ -131,10 +132,6 @@ export function LandingPage() {
   const [progress, setProgress] = useState(0);
   const [bulbLit, setBulbLit] = useState(false);
   const [logoRevealed, setLogoRevealed] = useState(false);
-  const [faculty, setFaculty] = useState([]);
-  const [facultyLoading, setFacultyLoading] = useState(true);
-  const [facultyError, setFacultyError] = useState(false);
-
   useEffect(() => {
     const controller = new AbortController();
     listProfessors({ page: 1, limit: 7 }, controller.signal)
@@ -245,18 +242,7 @@ export function LandingPage() {
       </section>
 
       <section className="landing-professors section-shell" id="professors">
-        <div className="section-kicker">03 / PEOPLE BEHIND THE IDEAS</div>
-        <div className="section-heading"><h2>Meet the minds<br /><em>moving research forward.</em></h2><p>Explore faculty members, their institutions and the questions they are working to answer.</p></div>
-        {facultyLoading ? <div className="faculty-preview-state">Loading faculty preview…</div> : facultyError ? <div className="faculty-preview-state">The faculty preview is temporarily unavailable. Explore the directory after signing in.</div> : faculty.length ? (
-          <div className="landing-faculty-grid">{faculty.map((prof) => <article className="landing-faculty-card" key={prof.id}>
-            <span className="faculty-institution">{prof.institution_short || prof.institution || 'Research faculty'}</span><h3>{prof.full_name || 'Faculty member'}</h3>
-            <p>{[prof.designation, prof.institution].filter(Boolean).join(' · ') || 'Academic researcher'}</p>
-            <div className="faculty-domains">{(prof.research_areas || []).slice(0, 3).map((area) => <span key={area}>{area}</span>)}</div>
-            {prof.accepting_students === true && <span className="faculty-accepting">Accepting students</span>}
-          </article>)}</div>
-        ) : <div className="faculty-preview-state">Faculty profiles will appear here as the directory is populated.</div>}
-        <div className="faculty-preview-cta"><p>{isAuthenticated ? 'Continue exploring the full faculty directory.' : 'Sign in to explore the full directory and discover mentors aligned with your interests.'}</p>
-          <Link className="button button-primary" to={isAuthenticated ? '/professors' : '/login'}>{isAuthenticated ? 'View professor directory' : 'Sign in to explore more'} <ArrowUpRight size={16}/></Link></div>
+        <ProfessorsPage embedded />
       </section>
 
       <section className="journey section-shell" id="how">
@@ -290,7 +276,7 @@ export function LandingPage() {
       <footer className="site-footer section-shell">
         <div className="potter-footer-brand"><span className="potter-footer-name">Potter.</span></div>
         <p className="potter-incubation">Built under Startup Incubation Initiative in <strong>CodeSuper30</strong>.</p>
-        <p className="potter-team">Arshini · Muskaan · Pooja · Radhika · Saina · Unnati</p>
+        <p className="potter-team">Ashini · Muskan · Puja · Raddhika · Saina · Unnati</p>
       </footer>
       <ChatbotWidget />
     </main>
