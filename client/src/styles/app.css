@@ -2008,3 +2008,69 @@ body.landing-cursor-active button { cursor: none; }
     max-width: none;
   }
 }
+
+
+/* ---------- Resume Autofill Card (Profile Page) ---------- */
+.sr-only-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.resume-autofill-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, rgba(216, 200, 255, 0.34), rgba(189, 235, 255, 0.28), rgba(200, 247, 220, 0.28));
+  border: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.resume-autofill-card__content {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex: 1;
+  min-width: 240px;
+}
+.resume-autofill-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: rgba(255, 253, 248, 0.88);
+  border: 1px solid rgba(75, 58, 47, 0.08);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  flex: none;
+}
+.resume-autofill-card__copy h2 {
+  margin: 0;
+  font: 700 16px var(--display);
+}
+.resume-autofill-card__copy p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 620px;
+}
+.resume-autofill-card__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.app-shell.theme-dark .resume-autofill-card {
+  background: linear-gradient(120deg, rgba(142, 118, 224, 0.24), rgba(98, 192, 232, 0.16), rgba(102, 207, 152, 0.16));
+}
+.app-shell.theme-dark .resume-autofill-card__icon {
+  background: rgba(24, 38, 76, 0.85);
+}

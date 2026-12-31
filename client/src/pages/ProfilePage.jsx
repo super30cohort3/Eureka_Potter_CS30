@@ -1,10 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, Save, Sparkles } from 'lucide-react';
+import { FileText, RefreshCw, Save, Sparkles, Upload } from 'lucide-react';
 import { Badge, LoadingSpinner, PageHeader, StateBanner, TagInput } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getFriendlyErrorMessage } from '../services/api.js';
-import { getProfileCompletionPercent } from '../services/userApi.js';
+import {
+  getProfileCompletionPercent,
+  uploadResumeForAutofill,
+  validateResumeFile,
+} from '../services/userApi.js';
+
+const FIELD_LABELS = {
+  academic_year: 'Academic year',
+  course_or_department: 'Course or department',
+  technical_skills: 'Technical skills',
+  previous_projects: 'Previous projects',
+  research_interests: 'Research interests',
+  previous_research_experience: 'Previous research experience',
+  target_goal: 'Target goal',
+  target_goal_details: 'Target goal details',
+  available_time: 'Available time',
+};
 
 const GOAL_OPTIONS = [
   { value: '', label: 'Select a target goal' },
@@ -38,6 +54,13 @@ export function ProfilePage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Resume autofill state (populates existing form only; never auto-saves)
+  const fileInputRef = useRef(null);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeError, setResumeError] = useState('');
+  const [resumeResult, setResumeResult] = useState(null);
+  const [selectedFileName, setSelectedFileName] = useState('');
+
   useEffect(() => {
     setForm(profileToForm(user));
   }, [user]);
@@ -58,6 +81,62 @@ export function ProfilePage() {
   const setField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (success) setSuccess('');
+  };
+
+  const handleResumeButtonClick = () => {
+    if (uploadingResume) return;
+    setResumeError('');
+    fileInputRef.current?.click();
+  };
+
+  const handleResumeFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    // Reset input value so selecting the same file again after retry triggers onChange
+    e.target.value = '';
+    if (!file) return;
+
+    setResumeError('');
+    setResumeResult(null);
+    setSuccess('');
+
+    const validationError = validateResumeFile(file);
+    if (validationError) {
+      setSelectedFileName(file.name);
+      setResumeError(validationError);
+      return;
+    }
+
+    setSelectedFileName(file.name);
+    setUploadingResume(true);
+
+    try {
+      const data = await uploadResumeForAutofill(file);
+      const extracted = data.profile || {};
+      const extractedKeys = Object.keys(extracted).filter((k) => {
+        const val = extracted[k];
+        if (Array.isArray(val)) return val.length > 0;
+        return val !== null && val !== undefined && String(val).trim() !== '';
+      });
+
+      if (extractedKeys.length === 0) {
+        setResumeError(
+          'We read your resume, but no matching profile fields could be extracted. Please review and fill the form manually.'
+        );
+        return;
+      }
+
+      // Populate the EXISTING form while preserving any fields not returned by the backend
+      setForm((prev) => ({ ...prev, ...extracted }));
+      setResumeResult({
+        fileName: file.name,
+        filledFields: extractedKeys,
+        missingFields: data.missing || [],
+      });
+    } catch (err) {
+      setResumeError(err?.message || getFriendlyErrorMessage(err));
+    } finally {
+      setUploadingResume(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -86,6 +165,7 @@ export function ProfilePage() {
     setSaving(true);
     try {
       await updateProfile(payload);
+      setResumeResult(null);
       setSuccess('Your profile has been saved.');
     } catch (err) {
       setError(getFriendlyErrorMessage(err));
@@ -120,6 +200,99 @@ export function ProfilePage() {
       {success && (
         <StateBanner type="success" onDismiss={() => setSuccess('')}>
           {success}
+        </StateBanner>
+      )}
+
+      {!loading && (
+        <section className="resume-autofill-card" aria-label="Autofill profile from resume">
+          <div className="resume-autofill-card__content">
+            <div className="resume-autofill-card__icon" aria-hidden="true">
+              <FileText size={21} strokeWidth={1.7} />
+            </div>
+            <div className="resume-autofill-card__copy">
+              <h2>Autofill your profile</h2>
+              <p>
+                Already have a resume? Upload it and let Eureka fill in your details automatically.
+                Supports PDF (.pdf) or Word (.docx) up to 5 MB, including LinkedIn profiles exported
+                via <strong>Resources → Save to PDF</strong>.
+              </p>
+              {selectedFileName && !resumeError && !resumeResult && uploadingResume && (
+                <small className="field-hint">Processing {selectedFileName}...</small>
+              )}
+            </div>
+          </div>
+
+          <div className="resume-autofill-card__actions">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="sr-only-input"
+              onChange={handleResumeFileChange}
+              disabled={uploadingResume}
+              aria-label="Choose a PDF or DOCX resume file"
+            />
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleResumeButtonClick}
+              disabled={uploadingResume || saving}
+            >
+              {uploadingResume ? (
+                <LoadingSpinner inline label="Extracting..." />
+              ) : (
+                <>
+                  <Upload size={15} /> {resumeResult || resumeError ? 'Upload another resume' : 'Upload Resume'}
+                </>
+              )}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {resumeError && (
+        <StateBanner
+          type="error"
+          title="Could not autofill from resume"
+          onDismiss={() => setResumeError('')}
+          action={
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={handleResumeButtonClick}
+              disabled={uploadingResume}
+            >
+              Try another file
+            </button>
+          }
+        >
+          {resumeError} Your existing profile form values were kept unchanged.
+        </StateBanner>
+      )}
+
+      {resumeResult && (
+        <StateBanner
+          type="success"
+          title={`Extracted details from ${resumeResult.fileName} — please review and save`}
+          onDismiss={() => setResumeResult(null)}
+        >
+          <p style={{ margin: '2px 0 8px' }}>
+            We populated your form below. Nothing has been saved yet — edit anything you&apos;d like
+            and click <strong>Save profile</strong> when ready.
+          </p>
+          <div className="chip-row" style={{ marginBottom: resumeResult.missingFields.length ? 8 : 0 }}>
+            {resumeResult.filledFields.map((key) => (
+              <Badge key={key} tone="mint">
+                Filled: {FIELD_LABELS[key] || key}
+              </Badge>
+            ))}
+          </div>
+          {resumeResult.missingFields.length > 0 && (
+            <small className="field-hint">
+              Still empty / fill manually:{' '}
+              {resumeResult.missingFields.map((key) => FIELD_LABELS[key] || key).join(', ')}.
+            </small>
+          )}
         </StateBanner>
       )}
 
