@@ -27,4 +27,3 @@ CREATE TRIGGER trg_professors_updated_at
   BEFORE UPDATE ON professors
   FOR EACH ROW
   EXECUTE FUNCTION set_professors_updated_at();
-```[cite: 1]

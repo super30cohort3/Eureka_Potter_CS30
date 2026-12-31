@@ -10,5 +10,6 @@ PostgreSQL. The migrations in `server/database/migrations/` are the source of tr
 
 - In `users`, the columns from `academic_year` to `available_time` mirror `MatchProfile` in the AI service. Change them together.
 - In `professors`, `tracks` and `research_areas` are JSONB arrays. Tracks are `CSE`, `AI_ML` or `ECE_EE`.
-- A new column in the scraper's loader needs a new migration.
+- `research_domains`, `projects` and `programs` are JSONB arrays too. The chatbot reads the first two, and so does matching.
+- A new column in the scraper's loader needs a new migration in `server/database/migrations/`. That is what the deployment runs.
 - The API hides professors whose `status` is `stale`.

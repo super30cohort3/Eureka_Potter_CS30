@@ -155,4 +155,5 @@ module.exports = {
   extractSearchTerms,
   mapRowToContext,
   scoreRow,
+  toTextList,
 };
