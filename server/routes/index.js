@@ -1,6 +1,7 @@
 const { raw, Router } = require('express');
 const ai = require('../controllers/aiController');
 const auth = require('../controllers/authController');
+const institutions = require('../controllers/institutionController');
 const professors = require('../controllers/professorController');
 const users = require('../controllers/userController');
 const { aiLimiter, authLimiter, resumeLimiter } = require('../middleware/rateLimits');
@@ -20,6 +21,8 @@ router.post('/users/me/resume', requireAuth, resumeLimiter, raw({ type: () => tr
 
 router.get('/professors', requireAuth, validate(schemas.listProfessors, 'query'), professors.list);
 router.get('/professors/:id', requireAuth, professors.getOne);
+
+router.get('/institutions', requireAuth, institutions.list);
 
 router.post('/ai/chat', requireAuth, validate(schemas.chat), aiLimiter, ai.chat);
 router.post('/ai/match', requireAuth, validate(schemas.match), aiLimiter, ai.match);

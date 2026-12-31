@@ -17,7 +17,7 @@ BAD_NAME_RE = re.compile(
     r"faculty|staff|contact|about|home|news|events|notices|tender|career|jobs|"
     r"view\s*profile|read\s*more|download|policy|manual|form|portal|directory|overview|"
     r"scholarship|hostel|mess|campus|gallery|nirf|rti|grievance|helpdesk|copyright|"
-    r"vigilance|officer|ombudsman|cell|systems|security|group|cluster|initiative|project)\b",
+    r"vigilance|officer|ombudsman|cell|initiative|project)\b",
     re.I,
 )
 ROLE_ONLY_RE = re.compile(
@@ -126,6 +126,23 @@ def sanitize_projects(projects: Iterable[Any] | None, max_items: int = 10) -> li
     return out
 
 
+def sanitize_programs(programs: Iterable[str] | None, max_items: int = 8) -> list[str]:
+    if not programs:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in programs:
+        cleaned = clean_text(str(item)).upper()
+        if not cleaned or len(cleaned) > 24:
+            continue
+        if cleaned not in seen:
+            seen.add(cleaned)
+            out.append(cleaned)
+            if len(out) >= max_items:
+                break
+    return out
+
+
 def extract_research_areas_from_text(text: str | None, max_items: int = 12) -> list[str]:
     plain = clean_text(text)
     if not plain:
@@ -184,6 +201,7 @@ def normalize_professor_record(rec: dict) -> dict | None:
     if accepting_students not in (True, False, None):
         accepting_students = None
     projects = sanitize_projects(out.get("projects"))
+    programs = sanitize_programs(out.get("programs"))
 
     domains: list[str] = []
     if isinstance(out.get("research_domains"), list):
@@ -200,6 +218,7 @@ def normalize_professor_record(rec: dict) -> dict | None:
     out["opening_summary"] = opening_summary
     out["accepting_students"] = accepting_students
     out["projects"] = projects
+    out["programs"] = programs
     out["research_areas"] = areas
     out["research_domains"] = domains
     out["tracks"] = tracks
@@ -214,7 +233,9 @@ def normalize_professor_record(rec: dict) -> dict | None:
         f"lab={lab_name}" if lab_name else "",
         f"tracks={','.join(tracks)}" if tracks else "",
         f"domains={','.join(domains)}" if domains else "",
+        f"programs={','.join(programs)}" if programs else "",
         f"areas={', '.join(areas)}" if areas else "",
+        f"opening={opening_summary}" if opening_summary else "",
     ]
     out["embedding_text"] = " | ".join(p for p in embedding_parts if p)
 
@@ -231,6 +252,7 @@ def normalize_professor_record(rec: dict) -> dict | None:
             "opening_summary": opening_summary,
             "accepting_students": accepting_students,
             "projects": projects,
+            "programs": programs,
             "tracks": tracks,
             "research_areas": areas,
             "research_domains": domains,

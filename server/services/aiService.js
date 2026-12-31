@@ -3,11 +3,15 @@ const professors = require('../models/professorModel');
 const { AI_PROFILE_FIELDS } = require('../models/userModel');
 const { professorRetrievalLimit } = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const { toTextList } = require('../utils/professorSearch');
 const { callAi } = require('./aiClient');
 const { getProfessorRepository } = require('./professorRepository');
 
 // The most professors that POST /ai/match accepts in one request.
 const MAX_CANDIDATES = 500;
+// It rejects the whole request if one professor has more, or longer, projects or domains than this.
+const MAX_CONTEXT_ITEMS = 50;
+const MAX_CONTEXT_ITEM_LENGTH = 1000;
 
 const matchResults = z.array(
   z.object({
@@ -44,10 +48,17 @@ async function chat({ message, history = [] }, repository = getProfessorReposito
 // limit is applied last so the best matches are never cut off before ranking.
 async function matchProfessors(user, { limit, ...filters }) {
   const profile = buildAiProfile(user);
-  const { professors: candidates } = await professors.search({ ...filters, page: 1, limit: MAX_CANDIDATES });
-  if (!candidates.length) return [];
+  const rows = await professors.findForMatching(filters, MAX_CANDIDATES);
+  if (!rows.length) return [];
 
-  const response = matchResults.safeParse(await callAi('/ai/match', { profile, professors: candidates }));
+  const context = (value) => toTextList(value, MAX_CONTEXT_ITEMS, MAX_CONTEXT_ITEM_LENGTH);
+  const candidates = rows.map(({ research_domains, projects, ...professor }) => professor);
+  const professorsToRank = rows.map((row) => ({
+    ...row,
+    research_domains: context(row.research_domains),
+    projects: context(row.projects),
+  }));
+  const response = matchResults.safeParse(await callAi('/ai/match', { profile, professors: professorsToRank }));
   if (!response.success) {
     console.error('AI service /ai/match returned an unexpected format:', response.error.message);
     throw new ApiError(502, 'ai_bad_response', 'The AI service returned an unexpected response.');

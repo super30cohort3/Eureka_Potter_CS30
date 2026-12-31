@@ -164,6 +164,32 @@ blocks automated access, so the user has to export the PDF.
 
 Returns one professor in `data`.
 
+## Institutions
+
+### `GET /api/institutions`
+
+Every institution that has professors, the largest first. There are no query parameters or pages.
+
+```json
+{
+  "data": [
+    {
+      "code": "NITT",
+      "name": "NIT Tiruchirappalli",
+      "country": "India",
+      "professor_count": 22,
+      "accepting_students_count": 0,
+      "tracks": ["AI_ML", "CSE"],
+      "research_areas": ["Computer vision"]
+    }
+  ],
+  "total": 1
+}
+```
+
+`research_areas` holds up to 8, the most common first. To list the professors of one institution, use
+`GET /api/professors?institution=NITT` with its `code`.
+
 ## AI
 
 The server adds what the AI service needs and sends `X-Internal-Key` using `AI_INTERNAL_KEY`, which must be the same
@@ -200,6 +226,7 @@ Returns the best match first:
 
 `match_strength` is `high` (70+), `moderate` (40-69) or `low` (below 40).
 `professor` is the full professor object. Every professor who passes the filters is ranked, up to 500.
+The professors' projects and research domains count towards the score, but are not in the response.
 
 The AI service scores the professors with fixed rules in `ai-service/matching/`, so matching works without an
 AI model or API key. The server sends `POST /ai/match` the profile and professors, sorts the scores and applies `limit`.

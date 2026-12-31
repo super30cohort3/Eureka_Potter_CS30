@@ -41,9 +41,13 @@ async function signUp(email = 'asha@example.com', extra = {}) {
 async function addProfessor(id, fields = {}) {
   const row = { full_name: `Dr. ${id}`, institution_short: 'NITT', tracks: ['CSE'], research_areas: [], status: 'verified', ...fields };
   await pool.query(
-    `INSERT INTO professors (source_key, full_name, institution, institution_short, tracks, research_areas, status, payload)
-     VALUES ($1, $2, 'NIT', $3, $4, $5, $6, '{"private":true}')`,
-    [id, row.full_name, row.institution_short, JSON.stringify(row.tracks), JSON.stringify(row.research_areas), row.status]
+    `INSERT INTO professors (source_key, full_name, institution, institution_short, tracks, research_areas, status, payload,
+       accepting_students, research_domains, projects)
+     VALUES ($1, $2, 'NIT', $3, $4, $5, $6, '{"private":true}', $7, $8, $9)`,
+    [
+      id, row.full_name, row.institution_short, JSON.stringify(row.tracks), JSON.stringify(row.research_areas), row.status,
+      row.accepting_students ?? null, JSON.stringify(row.research_domains ?? []), JSON.stringify(row.projects ?? []),
+    ]
   );
 }
 
@@ -150,6 +154,7 @@ test('protected routes need a valid token of an existing user', async () => {
   }
   for (const [method, path] of [
     ['PATCH', '/api/users/me'], ['GET', '/api/professors'], ['GET', '/api/professors/x'],
+    ['GET', '/api/institutions'],
     ['POST', '/api/ai/chat'], ['POST', '/api/ai/match'],
   ]) {
     assert.equal((await call(method, path)).status, 401, `${method} ${path}`);
@@ -203,6 +208,48 @@ test('lists, filters, searches and pages professors', async () => {
   const one = await call('GET', `/api/professors/${encodeURIComponent('sha256:a')}`, { token });
   assert.equal(one.body.data.full_name, 'Dr. Anu');
   assert.equal((await call('GET', '/api/professors/sha256:d', { token })).status, 404);
+});
+
+test('lists institutions with counts from every professor', async () => {
+  const { token } = await signUp();
+  assert.deepEqual((await call('GET', '/api/institutions', { token })).body, { data: [], total: 0 });
+
+  await addProfessor('a', { institution_short: 'NITT', tracks: ['CSE'], research_areas: ['Vision', 'Robotics'], accepting_students: true });
+  await addProfessor('b', { institution_short: 'nitt', tracks: ['AI_ML', 'CSE'], research_areas: ['vision'] });
+  await addProfessor('c', { institution_short: 'NITT', status: 'stale', tracks: ['ECE_EE'] });
+  await addProfessor('d', { institution_short: 'IITK', tracks: [], accepting_students: false });
+  const { status, body } = await call('GET', '/api/institutions', { token });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.total, 2);
+  assert.deepEqual({ ...body.data[0], code: body.data[0].code.toUpperCase(), research_areas: body.data[0].research_areas.map((a) => a.toLowerCase()) }, {
+    code: 'NITT', name: 'NIT', country: 'India', professor_count: 2, accepting_students_count: 1,
+    tracks: ['AI_ML', 'CSE'], research_areas: ['vision', 'robotics'],
+  });
+  assert.deepEqual([body.data[1].code, body.data[1].tracks, body.data[1].research_areas], ['IITK', [], []]);
+
+  // More than one page of professors is still counted in full.
+  for (let i = 0; i < 120; i += 1) await addProfessor(`many-${i}`, { institution_short: 'IITK' });
+  assert.equal((await call('GET', '/api/institutions', { token })).body.data[0].professor_count, 121);
+});
+
+test('matching gets projects and domains, but they are not in the response', async () => {
+  const { token } = await signUp();
+  await call('PATCH', '/api/users/me', { token, body: { technical_skills: ['Python'] } });
+  await addProfessor('sha256:a', {
+    research_domains: ['SECURITY_PRIVACY'],
+    projects: [{ title: 'Secure voting', status: 'ongoing' }, { title: 'x'.repeat(5000) }, ...Array(80).fill({ title: 'More' })],
+  });
+  aiReply = { status: 200, body: [{ professor_id: 'sha256:a', score: 50, reason: 'ok' }] };
+  const { body } = await call('POST', '/api/ai/match', { token, body: {} });
+
+  const [sent] = aiRequests[0].body.professors;
+  assert.deepEqual(sent.research_domains, ['SECURITY_PRIVACY']);
+  assert.equal(sent.projects[0], 'Secure voting');
+  assert.equal(sent.projects.length, 50);
+  assert.ok(sent.projects.every((project) => project.length <= 1000));
+  assert.equal(body.data[0].professor.id, 'sha256:a');
+  assert.equal('projects' in body.data[0].professor, false);
+  assert.equal('research_domains' in body.data[0].professor, false);
 });
 
 test('roadmap endpoint is removed', async () => {

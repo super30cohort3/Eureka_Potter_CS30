@@ -43,6 +43,18 @@ async function search({ page, limit, ...filters }) {
   return { professors: list.rows, total: count.rows[0].total };
 }
 
+// Matching also compares projects and domains. The API leaves them out: they are raw scraped text.
+async function findForMatching(filters, limit) {
+  const { where, values } = buildWhere(filters);
+  const { rows } = await pool.query(
+    `SELECT ${PUBLIC_COLUMNS}, research_domains, projects FROM professors WHERE ${where}
+     ORDER BY full_name, source_key
+     LIMIT $${values.length + 1}`,
+    [...values, limit]
+  );
+  return rows;
+}
+
 async function findById(id) {
   const { rows } = await pool.query(
     `SELECT ${PUBLIC_COLUMNS} FROM professors WHERE source_key = $1 AND status <> 'stale'`,
@@ -51,4 +63,4 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-module.exports = { search, findById };
+module.exports = { search, findForMatching, findById };

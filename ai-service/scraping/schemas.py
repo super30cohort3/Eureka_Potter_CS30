@@ -9,6 +9,19 @@ TrackType = Literal["CSE", "AI_ML", "ECE_EE"]
 InstType = Literal["IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU", "STATE_TECH", "GLOBAL", "public", "global"]
 StatusType = Literal["active", "stale"]
 ProjectStatusType = Literal["ongoing", "past", "unknown"]
+SourceType = Literal["faculty_directory", "program_portal", "openings_board", "lab_page"]
+ProgramType = Literal[
+    "SURGE",
+    "SPARK",
+    "SFP",
+    "SURE",
+    "SRFP",
+    "SFRF",
+    "SURP",
+    "SPURS",
+    "IRCC",
+    "REU",
+]
 ResearchDomainType = Literal[
     "AI_FOUNDATION_MODELS",
     "VISION_GRAPHICS_XR",
@@ -46,6 +59,7 @@ class ProfessorRecord(BaseModel):
     tracks: list[TrackType] = Field(default_factory=list)
     research_areas: list[str] = Field(default_factory=list)
     research_domains: list[ResearchDomainType] = Field(default_factory=list)
+    programs: list[ProgramType | str] = Field(default_factory=list)
     lab_name: str | None = None
     projects: list[ProjectItem] = Field(default_factory=list)
     opening_summary: str | None = None
@@ -55,6 +69,7 @@ class ProfessorRecord(BaseModel):
     accepting_students: bool | None = None
     embedding_text: str
     source: str
+    source_type: SourceType | None = None
     source_url: HttpUrl
     scraped_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     raw_hash: str

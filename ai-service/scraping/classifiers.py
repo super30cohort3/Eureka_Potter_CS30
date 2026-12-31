@@ -98,6 +98,19 @@ _TRACK_ALIASES: dict[str, str] = {
     "COMPUTER_SCIENCE": "CSE",
 }
 
+_PROGRAM_TRACK_HINTS: dict[str, str] = {
+    "SPURS": "ECE_EE",
+    "REU": "CSE",
+    "IRCC": "CSE",
+    "SURGE": "CSE",
+    "SPARK": "CSE",
+    "SFP": "CSE",
+    "SURE": "CSE",
+    "SRFP": "CSE",
+    "SFRF": "CSE",
+    "SURP": "CSE",
+}
+
 _WORD_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     track: [re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", re.I) for kw in kws]
     for track, kws in TRACK_KEYWORDS.items()
@@ -220,6 +233,7 @@ RESEARCH_DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "power electronics",
         "power grids",
         "neuromorphic",
+        "embedded",
     ),
     "BIO_SCIENCE_AI": (
         "computational biology",
@@ -227,7 +241,11 @@ RESEARCH_DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "ai for science",
         "scientific computing",
         "climate modeling",
+        "climate",
+        "sustainability",
+        "energy systems",
         "structural biology",
+        "spurs",
     ),
 }
 
@@ -252,6 +270,8 @@ def infer_tracks(
     *,
     designation: str | None = None,
     snippet: str | None = None,
+    lab_name: str | None = None,
+    programs: Iterable[str] = (),
     track_hint: str | None = None,
     default_track: str | None = "CSE",
 ) -> list[str]:
@@ -260,6 +280,8 @@ def infer_tracks(
         for part in (
             department_raw or "",
             designation or "",
+            lab_name or "",
+            " ".join(p for p in programs if p),
             " ".join(a for a in research_areas if a),
             snippet or "",
         )
@@ -272,6 +294,12 @@ def infer_tracks(
     }
 
     selected = {track for track, score in scores.items() if score > 0}
+
+    if not selected:
+        for prog in programs:
+            hinted = _PROGRAM_TRACK_HINTS.get(str(prog).strip().upper())
+            if hinted in scores:
+                selected.add(hinted)
 
     norm_hint = _normalize_hint(track_hint)
     if not selected and norm_hint in scores:
@@ -291,12 +319,16 @@ def map_research_domains(
     department_raw: str | None = None,
     designation: str | None = None,
     snippet: str | None = None,
+    lab_name: str | None = None,
+    programs: Iterable[str] = (),
     max_domains: int = 4,
 ) -> list[str]:
     corpus = " ".join(
         part
         for part in (
             " ".join(a for a in research_areas if a),
+            lab_name or "",
+            " ".join(p for p in programs if p),
             snippet or "",
             designation or "",
             department_raw or "",

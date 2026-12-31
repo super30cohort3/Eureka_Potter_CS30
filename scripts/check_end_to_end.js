@@ -1,7 +1,7 @@
 // Checks the running backend the way the frontend would use it.
 // Start PostgreSQL, the AI service and the server first, then run:
 //   node scripts/check_end_to_end.js [http://localhost:5000]
-// It creates one test account. Chat and roadmap make real Gemini calls.
+// It creates one test account. Chat makes a real call to the AI model.
 const api = (process.argv[2] || 'http://localhost:5000').replace(/\/+$/, '');
 let token;
 let failures = 0;
@@ -67,6 +67,11 @@ async function main() {
     expect(data.length && data.every((professor) => professor.tracks.includes('AI_ML')), 'the track filter is wrong');
     return `${total} in AI_ML`;
   });
+  await step('Institutions', async () => {
+    const { data, total } = await call('GET', '/api/institutions');
+    expect(total > 0, 'no institutions came back');
+    return `${total} found, the largest is ${data[0].name} (${data[0].professor_count})`;
+  });
   await step('Smart matching', async () => {
     const { data } = await call('POST', '/api/ai/match', {});
     expect(data.length, 'no matches came back');
@@ -77,11 +82,6 @@ async function main() {
     const { data } = await call('POST', '/api/ai/chat', { message: 'In one sentence, what is a literature review?' });
     expect(data.reply, 'the reply is empty');
     return `${data.model} said "${data.reply.slice(0, 80)}"`;
-  });
-  await step('Roadmap', async () => {
-    const { data } = await call('POST', '/api/ai/roadmap');
-    expect(data.roadmap?.length, 'the roadmap has no phases');
-    return `${data.roadmap.length} phases, starting with "${data.roadmap[0].title}"`;
   });
 
   console.log(failures ? `\n${failures} check(s) failed.` : '\nEverything works.');

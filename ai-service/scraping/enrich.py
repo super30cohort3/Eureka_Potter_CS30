@@ -34,6 +34,7 @@ RESEARCH_HEADING_KEYS = (
     "research focus",
     "specialization",
     "research topics",
+    "mentor areas",
 )
 
 PROJECT_HEADING_KEYS = (
@@ -46,11 +47,28 @@ PROJECT_HEADING_KEYS = (
     "past project",
     "selected project",
     "projects",
+    "fellowship projects",
 )
 
-LAB_CUE_RE = re.compile(r"\b(?:lab|laboratory|research\s+group|center|centre)\b", re.I)
+PROGRAM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("SURGE", re.compile(r"\bSURGE\b", re.I)),
+    ("SPARK", re.compile(r"\bSPARK\b(?=\s+(?:fellow|intern|iit|roorkee|program))", re.I)),
+    ("SFP", re.compile(r"\bSFP\b|\bSummer\s+Fellowship\s+Programme\b", re.I)),
+    ("SURE", re.compile(r"\bSURE\b(?=\s+(?:fellow|intern|iit|hyderabad|program|src))", re.I)),
+    ("SRFP", re.compile(r"\bSRFP\b|\bSummer\s+Research\s+Fellowship\s+Programme\b", re.I)),
+    ("SFRF", re.compile(r"\bSFRF\b|\bSummer\s+Faculty\s+Research\s+Fellow\b", re.I)),
+    ("SURP", re.compile(r"\bSURP\b|\bSummer\s+Undergraduate\s+Research\s+Programme\b", re.I)),
+    ("SPURS", re.compile(r"\bSPURS\b", re.I)),
+    ("IRCC", re.compile(r"\bIRCC\b", re.I)),
+    ("REU", re.compile(r"\bNSF\s+REU\b|\bREU\b", re.I)),
+)
+
+LAB_CUE_RE = re.compile(
+    r"\b(?:lab|laboratory|research\s+group|center|centre|institute\s+group|working\s+group)\b",
+    re.I,
+)
 LAB_REJECT_RE = re.compile(
-    r"\b(?:department\s+of|faculty\s+directory|home|login|contact|privacy|cookie|nirf|rti)\b",
+    r"\b(?:department\s+of|faculty\s+directory|home|login|contact|privacy|cookie|nirf|rti|sitemap)\b",
     re.I,
 )
 PROJECT_STOP_RE = re.compile(
@@ -58,13 +76,13 @@ PROJECT_STOP_RE = re.compile(
     re.I,
 )
 OPENING_POSITIVE_RE = re.compile(
-    r"[^.!?\n]*(?:\b(?:accepting|recruiting|hiring|looking\s+for|seeking|open\s+positions?|vacancies|openings?)\b"
-    r"[^.!?\n]*\b(?:intern|internship|phd|ms|m\.?tech|ra|jrf|srf|postdoc|student|fellow)\b"
-    r"|\b(?:summer\s+internship|research\s+intern(?:ship)?|phd\s+openings?)\b)[^.!?\n]*",
+    r"[^.!?\n]*(?:\b(?:accepting|recruiting|hiring|looking\s+for|seeking|open\s+positions?|vacancies|openings?|applications?\s+open)\b"
+    r"[^.!?\n]*\b(?:intern|internship|phd|ms|m\.?tech|ra|jrf|srf|postdoc|student|fellow|visiting)\b"
+    r"|\b(?:summer\s+internship|research\s+intern(?:ship)?|phd\s+openings?|summer\s+fellowship|mentor\s+list)\b)[^.!?\n]*",
     re.I,
 )
 OPENING_NEGATIVE_RE = re.compile(
-    r"\b(?:not\s+(?:currently\s+)?accepting|no\s+(?:current\s+)?openings?|positions?\s+filled|closed)\b",
+    r"\b(?:not\s+(?:currently\s+)?accepting|no\s+(?:current\s+)?openings?|positions?\s+filled|closed|applications?\s+closed)\b",
     re.I,
 )
 
@@ -109,6 +127,15 @@ def extract_designation(text: str) -> str | None:
     return None
 
 
+def extract_program_tags(text: str) -> list[str]:
+    haystack = text or ""
+    tags: list[str] = []
+    for tag, pattern in PROGRAM_PATTERNS:
+        if pattern.search(haystack) and tag not in tags:
+            tags.append(tag)
+    return tags
+
+
 def _collect_heading_candidates(heading: BeautifulSoup) -> list[str]:
     candidates: list[str] = []
 
@@ -144,23 +171,36 @@ def extract_research_areas(soup: BeautifulSoup, max_items: int = 12) -> list[str
     return sanitize_research_areas(collected, max_items=max_items)
 
 
+def _content_root(soup: BeautifulSoup) -> BeautifulSoup:
+    for selector in ("main", "article", "#content", ".content", ".profile-content"):
+        node = soup.select_one(selector)
+        if node is not None and len(clean_text(node.get_text(" ", strip=True))) > 80:
+            return node
+    return soup
+
+
 def extract_lab_name(soup: BeautifulSoup, base_url: str | None = None) -> str | None:
-    for anchor in soup.select("a[href]"):
+    root = _content_root(soup)
+
+    for heading in root.find_all(["h2", "h3", "h4", "strong", "dt"]):
+        label = clean_text(heading.get_text(" ", strip=True))
+        if 4 <= len(label) <= 90 and LAB_CUE_RE.search(label) and not LAB_REJECT_RE.search(label):
+            return label
+
+    for anchor in root.select("a[href]"):
+        href = str(anchor.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "javascript:")):
+            continue
         label = clean_text(anchor.get_text(" ", strip=True))
         if not label or len(label) < 4 or len(label) > 90:
             continue
         if LAB_REJECT_RE.search(label):
             continue
         if LAB_CUE_RE.search(label):
-            href = str(anchor.get("href") or "").strip()
-            if base_url and href and not href.startswith(("#", "mailto:", "javascript:")):
+            if base_url:
                 _ = urljoin(base_url, href)
             return label
 
-    for heading in soup.find_all(["h2", "h3", "h4", "strong", "dt"]):
-        label = clean_text(heading.get_text(" ", strip=True))
-        if 4 <= len(label) <= 90 and LAB_CUE_RE.search(label) and not LAB_REJECT_RE.search(label):
-            return label
     return None
 
 
@@ -178,10 +218,11 @@ def extract_projects(
     base_url: str | None = None,
     max_items: int = 10,
 ) -> list[dict[str, str | None]]:
+    root = _content_root(soup)
     projects: list[dict[str, str | None]] = []
     seen_titles: set[str] = set()
 
-    for heading in soup.find_all(["h1", "h2", "h3", "h4", "strong", "dt", "th"]):
+    for heading in root.find_all(["h1", "h2", "h3", "h4", "strong", "dt", "th"]):
         heading_label = clean_text(heading.get_text(" ", strip=True)).lower()
         if not heading_label or len(heading_label) > 80:
             continue
@@ -260,6 +301,7 @@ def enrich_profile_html(html: str, base_url: str | None = None) -> dict[str, Any
             "projects": [],
             "opening_summary": None,
             "accepting_students": None,
+            "program_tags": [],
         }
 
     soup = BeautifulSoup(html, "lxml")
@@ -268,6 +310,11 @@ def enrich_profile_html(html: str, base_url: str | None = None) -> dict[str, Any
 
     text = clean_text(soup.get_text(" ", strip=True))
     opening_summary = extract_opening_summary(text)
+    program_tags = extract_program_tags(f"{base_url or ''} {text}")
+
+    if not opening_summary and program_tags:
+        opening_summary = f"Associated with {', '.join(program_tags)} research/fellowship listings."
+
     return {
         "email": extract_email(soup, text),
         "designation": extract_designation(text),
@@ -276,4 +323,5 @@ def enrich_profile_html(html: str, base_url: str | None = None) -> dict[str, Any
         "projects": extract_projects(soup, base_url=base_url),
         "opening_summary": opening_summary,
         "accepting_students": infer_accepting_students(text, opening_summary),
+        "program_tags": program_tags,
     }
