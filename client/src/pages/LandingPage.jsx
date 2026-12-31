@@ -111,7 +111,7 @@ function LandingHeader({ isAuthenticated }) {
   const links = [['Professors', '#professors'], ['Institutions', '/institutions'], ['Opportunities', '/projects']];
   return (
     <header className="site-header">
-      <div className="brand-group"><Link to="/" className="brand-link" aria-label="EUREKA home"><BrandMark small /></Link><span className="brand-divider"/><span className="codesuper30-lockup" aria-label="Code Super 30"><span>CODE</span><strong>30</strong></span></div>
+      <div className="brand-group"><Link to="/" className="brand-link" aria-label="EUREKA home"><BrandMark small /></Link><span className="brand-divider" aria-hidden="true"/><img className="codesuper30-logo" src="/codesuper30-header.png" alt="CodeSuper30" /></div>
       <nav className={open ? 'nav-open' : ''} aria-label="Main navigation">
         {links.map(([label, href]) => href.startsWith('#')
           ? <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>
