@@ -3,6 +3,9 @@
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { after, before, beforeEach, test } = require('node:test');
+const path = require('node:path');
+
+const { strToU8, zipSync } = require(require.resolve('fflate', { paths: [path.resolve(__dirname, '../../server')] }));
 
 const databaseUrl = process.env.TEST_DATABASE_URL || '';
 if (!databaseUrl || !new URL(databaseUrl).pathname.includes('test')) {
@@ -68,6 +71,7 @@ before(async () => {
     AI_SERVICE_TIMEOUT_SECONDS: '5',
     AUTH_RATE_LIMIT: '1000',
     AI_RATE_LIMIT: '4',
+    RESUME_RATE_LIMIT: '4',
     PROFESSOR_RETRIEVAL_SOURCE: 'mock',
   });
   pool = require('../../server/config/database');
@@ -303,4 +307,40 @@ test('returns JSON errors for bad JSON and unknown routes', async () => {
   assert.deepEqual([badJson.status, badJson.body.code], [400, 'invalid_json']);
   const missing = await call('GET', '/api/nothing');
   assert.deepEqual([missing.status, missing.body.code], [404, 'not_found']);
+});
+
+test('a resume suggests profile details without saving them', async () => {
+  const { token } = await signUp();
+  const upload = async (body, headers = { Authorization: `Bearer ${token}` }) => {
+    const response = await fetch(`${api}/api/users/me/resume`, { method: 'POST', headers, body });
+    return { status: response.status, body: await response.json() };
+  };
+  const resume = zipSync({
+    'word/document.xml': strToU8(
+      ['EDUCATION', 'B.Tech Computer Science, Example College, 2020 - 2024', 'SKILLS', 'Python, PyTorch, Docker, Linux']
+        .map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`)
+        .join('')
+    ),
+  });
+
+  assert.equal((await upload(resume, {})).status, 401);
+
+  const { status, body } = await upload(resume);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(body.data.profile, {
+    academic_year: 'Graduated in 2024',
+    course_or_department: 'B.Tech Computer Science',
+    technical_skills: ['Python', 'PyTorch', 'Docker', 'Linux'],
+  });
+  assert.ok(body.data.missing.includes('target_goal'));
+  assert.deepEqual((await call('GET', '/api/users/me', { token })).body.data.technical_skills, []);
+
+  const saved = await call('PATCH', '/api/users/me', { token, body: body.data.profile });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.data.course_or_department, 'B.Tech Computer Science');
+
+  assert.equal((await upload('not a resume')).body.code, 'resume_unsupported_type');
+  assert.equal((await upload(new Uint8Array(6 * 1024 * 1024))).body.code, 'body_too_large');
+  assert.equal((await upload()).body.code, 'resume_missing');
+  assert.equal((await upload(resume)).body.code, 'rate_limited');
 });
