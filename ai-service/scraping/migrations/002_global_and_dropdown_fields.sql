@@ -1,9 +1,11 @@
 ALTER TABLE professors
   ADD COLUMN IF NOT EXISTS country text NOT NULL DEFAULT 'India',
   ADD COLUMN IF NOT EXISTS institution_type text NOT NULL DEFAULT 'public',
+  ADD COLUMN IF NOT EXISTS source_type text NOT NULL DEFAULT 'faculty_directory',
   ADD COLUMN IF NOT EXISTS lab_name text,
   ADD COLUMN IF NOT EXISTS opening_summary text,
   ADD COLUMN IF NOT EXISTS research_domains jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS programs jsonb NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS projects jsonb NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT NOW();
 
@@ -25,5 +27,7 @@ BEGIN
 END $$;
 
 CREATE INDEX IF NOT EXISTS idx_professors_country ON professors (country);
+CREATE INDEX IF NOT EXISTS idx_professors_source_type ON professors (source_type);
 CREATE INDEX IF NOT EXISTS idx_professors_research_domains_gin ON professors USING gin (research_domains);
+CREATE INDEX IF NOT EXISTS idx_professors_programs_gin ON professors USING gin (programs);
 CREATE INDEX IF NOT EXISTS idx_professors_projects_gin ON professors USING gin (projects);

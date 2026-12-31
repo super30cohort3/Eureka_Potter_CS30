@@ -28,7 +28,10 @@ def inspect_urls(urls: list[str]) -> list[dict[str, Any]]:
                 if resp.status_code < 400:
                     enriched = enrich_profile_html(resp.text, base_url=str(resp.url))
                     enriched["research_domains"] = map_research_domains(
-                        enriched.get("research_areas") or []
+                        enriched.get("research_areas") or [],
+                        lab_name=enriched.get("lab_name"),
+                        programs=enriched.get("program_tags") or (),
+                        snippet=enriched.get("opening_summary"),
                     )
                     entry["enriched"] = enriched
             except Exception as exc:

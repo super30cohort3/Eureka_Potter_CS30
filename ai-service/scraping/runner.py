@@ -17,28 +17,37 @@ from dedupe import (
     infer_tracks,
     make_raw_hash,
     make_source_key,
+    merge_professor_records,
 )
-from enrich import enrich_profile_html, extract_designation, extract_email, extract_research_areas
+from enrich import (
+    enrich_profile_html,
+    extract_designation,
+    extract_email,
+    extract_program_tags,
+    extract_research_areas,
+)
 
 try:
     from .classifiers import map_research_domains
-    from .config import resolve_scraper_mode, should_skip_source
+    from .config import resolve_scraper_mode, resolve_source_type, should_skip_source
     from .quality_guards import (
         clean_text,
         extract_research_areas_from_text,
         is_valid_faculty_name as _guarded_valid_name,
         normalize_professor_record,
+        sanitize_programs,
         sanitize_projects,
         sanitize_research_areas,
     )
 except ImportError:
     from classifiers import map_research_domains
-    from config import resolve_scraper_mode, should_skip_source
+    from config import resolve_scraper_mode, resolve_source_type, should_skip_source
     from quality_guards import (
         clean_text,
         extract_research_areas_from_text,
         is_valid_faculty_name as _guarded_valid_name,
         normalize_professor_record,
+        sanitize_programs,
         sanitize_projects,
         sanitize_research_areas,
     )
@@ -47,6 +56,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRAPE_DIR = Path(__file__).resolve().parent
 SOURCES_PATH = SCRAPE_DIR / "sources.json"
 DEFAULT_FIXTURE = SCRAPE_DIR / "fixtures" / "professors_live_run.jsonl"
+
+SECONDARY_SOURCE_TYPES = {"program_portal", "openings_board", "lab_page"}
 
 NAME_RE = re.compile(
     r"^(?:Prof\.?|Dr\.?|Mr\.?|Ms\.?|Mrs\.?)\s+[A-Z][A-Za-z.\s'-]{2,70}$"
@@ -122,7 +133,11 @@ def _is_valid_faculty_name(name: str, text: str) -> bool:
 
 def _name_dedupe_key(rec: dict[str, Any]) -> tuple[str, str]:
     short = (rec.get("institution_short") or "").strip().upper()
-    name = re.sub(r"^(?:prof\.?|dr\.?|mr\.?|ms\.?|mrs\.?)\s+", "", (rec.get("full_name") or "").strip().lower())
+    name = re.sub(
+        r"^(?:prof\.?|dr\.?|mr\.?|ms\.?|mrs\.?)\s+",
+        "",
+        (rec.get("full_name") or "").strip().lower(),
+    )
     name = re.sub(r"[^a-z0-9]+", " ", name).strip()
     return (short, name)
 
@@ -135,8 +150,12 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
     short = source["institution_short"]
     institution = source["institution"]
     country = clean_text(source.get("country")) or "India"
-    institution_type = clean_text(source.get("institution_type")) or ("global" if country != "India" else "public")
+    institution_type = clean_text(source.get("institution_type")) or (
+        "global" if country != "India" else "public"
+    )
     track_hint = source.get("track_hint", "CSE")
+    source_type = resolve_source_type(source)
+    program_tag = clean_text(source.get("program_tag")).upper()
     department_raw = f"{short} {track_hint}"
 
     candidates = soup.select("article, .faculty-card, .views-row, .card, .profile, tr, li")
@@ -166,6 +185,17 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             extract_research_areas(node) or _extract_inline_research_areas(text)
         )
 
+        detected_programs = sanitize_programs(
+            ([program_tag] if program_tag else []) + extract_program_tags(f"{base_url} {text}")
+        )
+        is_secondary = source_type in SECONDARY_SOURCE_TYPES
+        opening_summary = (
+            f"Listed on {program_tag or source_type} portal."
+            if is_secondary and (program_tag or source_type == "openings_board")
+            else None
+        )
+        accepting_students = True if is_secondary else None
+
         rec = _normalize_record({
             "full_name": name,
             "designation": designation,
@@ -178,14 +208,16 @@ def _parse_directory_records(source: dict[str, Any], html: str, base_url: str) -
             "track_hint": track_hint,
             "research_areas": research_areas,
             "research_domains": [],
+            "programs": detected_programs,
             "lab_name": None,
             "projects": [],
-            "opening_summary": None,
+            "opening_summary": opening_summary,
             "email": email,
             "profile_url": profile_url,
             "scholar_or_dblp_url": None,
-            "accepting_students": None,
-            "source": "web_scrape",
+            "accepting_students": accepting_students,
+            "source": program_tag.lower() if program_tag and is_secondary else "web_scrape",
+            "source_type": source_type,
             "source_url": base_url,
             "status": "active",
             "raw_snippet": text[:600],
@@ -206,9 +238,12 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     full_name = clean_text(out.get("full_name") or "")
     profile_url = out.get("profile_url")
     country = clean_text(out.get("country")) or "India"
-    institution_type = clean_text(out.get("institution_type")) or ("global" if country != "India" else "public")
+    institution_type = clean_text(out.get("institution_type")) or (
+        "global" if country != "India" else "public"
+    )
     lab_name = clean_text(out.get("lab_name")) or None
     projects = sanitize_projects(out.get("projects"))
+    programs = sanitize_programs(out.get("programs"))
     opening_summary = clean_text(out.get("opening_summary")) or None
     accepting_students = out.get("accepting_students")
     if accepting_students not in (True, False, None):
@@ -219,9 +254,11 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     out["institution_type"] = institution_type
     out["lab_name"] = lab_name
     out["projects"] = projects
+    out["programs"] = programs
     out["opening_summary"] = opening_summary
     out["accepting_students"] = accepting_students
     out["research_areas"] = sanitize_research_areas(out.get("research_areas") or [])
+    out["source_type"] = (out.get("source_type") or "faculty_directory").strip().lower()
     out["status"] = "active"
     out["source_key"] = out.get("source_key") or make_source_key(short, dept, full_name, profile_url)
     out["tracks"] = infer_tracks(
@@ -229,6 +266,8 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         out["research_areas"],
         designation=out.get("designation"),
         snippet=out.get("raw_snippet"),
+        lab_name=lab_name,
+        programs=programs,
         track_hint=out.get("track_hint"),
     )
     out["research_domains"] = map_research_domains(
@@ -236,6 +275,8 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         department_raw=dept,
         designation=out.get("designation"),
         snippet=out.get("raw_snippet"),
+        lab_name=lab_name,
+        programs=programs,
     )
     out["embedding_text"] = build_embedding_text(
         institution_short=short,
@@ -248,6 +289,7 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         country=country,
         research_domains=out["research_domains"],
         opening_summary=opening_summary,
+        programs=programs,
     )
     hash_basis = json.dumps(
         {
@@ -258,8 +300,10 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
             "profile_url": profile_url,
             "country": country,
             "institution_type": institution_type,
+            "source_type": out["source_type"],
             "lab_name": lab_name,
             "projects": projects,
+            "programs": programs,
             "opening_summary": opening_summary,
             "accepting_students": accepting_students,
             "tracks": out["tracks"],
@@ -280,8 +324,10 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
     out["status"] = "active"
     out["country"] = country
     out["institution_type"] = institution_type
+    out["source_type"] = out.get("source_type") or "faculty_directory"
     out["lab_name"] = lab_name
     out["projects"] = projects
+    out["programs"] = programs
     out["opening_summary"] = opening_summary
     out["accepting_students"] = accepting_students
     out["research_domains"] = map_research_domains(
@@ -289,8 +335,16 @@ def _normalize_record(rec: dict[str, Any]) -> dict[str, Any] | None:
         department_raw=dept,
         designation=out.get("designation"),
         snippet=out.get("raw_snippet"),
+        lab_name=lab_name,
+        programs=programs,
     )
     return out
+
+
+def _order_sources_canonical_first(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    primary = [s for s in sources if resolve_source_type(s) not in SECONDARY_SOURCE_TYPES]
+    secondary = [s for s in sources if resolve_source_type(s) in SECONDARY_SOURCE_TYPES]
+    return primary + secondary
 
 
 async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -303,12 +357,15 @@ async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[s
     verify_ssl = os.getenv("SCRAPE_ALLOW_INSECURE_SSL") != "1"
     allow_js_shell = os.getenv("SCRAPE_ENABLE_PLAYWRIGHT", "0") == "1"
     include_quarantined = os.getenv("SCRAPE_INCLUDE_QUARANTINED", "0") == "1"
-    all_records: list[dict[str, Any]] = []
+    ordered_sources = _order_sources_canonical_first(sources)
+
+    canonical_by_name: dict[tuple[str, str], dict[str, Any]] = {}
+    secondary_records: list[dict[str, Any]] = []
 
     async with httpx.AsyncClient(
         headers=headers, timeout=25, follow_redirects=True, verify=verify_ssl
     ) as client:
-        for src in sources:
+        for src in ordered_sources:
             if not include_quarantined and should_skip_source(
                 src, allow_js_shell=True, allow_unverified=True
             ):
@@ -317,6 +374,7 @@ async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[s
             url = src["source_url"]
             mode = resolve_scraper_mode(src)
             status = (src.get("status") or "").strip().lower()
+            source_type = resolve_source_type(src)
             html = ""
 
             if mode != "playwright" or not allow_js_shell:
@@ -338,20 +396,27 @@ async def scrape_directories_async(sources: list[dict[str, Any]]) -> list[dict[s
                 if pw_html:
                     parsed = _parse_directory_records(src, pw_html, url)
 
-            all_records.extend(parsed)
+            if source_type in SECONDARY_SOURCE_TYPES:
+                secondary_records.extend(parsed)
+            else:
+                for rec in parsed:
+                    key = _name_dedupe_key(rec)
+                    existing = canonical_by_name.get(key)
+                    if existing is None:
+                        canonical_by_name[key] = rec
+                    else:
+                        canonical_by_name[key] = _normalize_record(
+                            merge_professor_records(existing, rec)
+                        ) or existing
 
-    deduped_by_key: dict[str, dict[str, Any]] = {}
-    for rec in all_records:
-        deduped_by_key[rec["source_key"]] = rec
+    for sec in secondary_records:
+        key = _name_dedupe_key(sec)
+        existing = canonical_by_name.get(key)
+        if existing is not None:
+            merged = merge_professor_records(existing, sec)
+            canonical_by_name[key] = _normalize_record(merged) or merged
 
-    deduped_by_name: dict[tuple[str, str], dict[str, Any]] = {}
-    for rec in deduped_by_key.values():
-        key = _name_dedupe_key(rec)
-        existing = deduped_by_name.get(key)
-        if existing is None or len(rec.get("research_areas") or []) > len(existing.get("research_areas") or []):
-            deduped_by_name[key] = rec
-
-    return list(deduped_by_name.values())
+    return list(canonical_by_name.values())
 
 
 async def _fetch_profile(
@@ -380,26 +445,21 @@ async def _fetch_profile(
         return normalized
 
     extracted = enrich_profile_html(resp.text, base_url=url)
-    if not normalized.get("email") and extracted.get("email"):
-        normalized["email"] = extracted["email"]
-    if not normalized.get("designation") and extracted.get("designation"):
-        normalized["designation"] = clean_text(str(extracted["designation"]))
-    if not normalized.get("research_areas"):
-        areas = sanitize_research_areas(
+    patch: dict[str, Any] = {
+        "source_type": "faculty_directory",
+        "email": extracted.get("email"),
+        "designation": clean_text(str(extracted["designation"])) if extracted.get("designation") else None,
+        "research_areas": sanitize_research_areas(
             extracted.get("research_areas") or _extract_inline_research_areas(resp.text)
-        )
-        if areas:
-            normalized["research_areas"] = areas
-    if not normalized.get("lab_name") and extracted.get("lab_name"):
-        normalized["lab_name"] = extracted["lab_name"]
-    if not normalized.get("projects") and extracted.get("projects"):
-        normalized["projects"] = extracted["projects"]
-    if not normalized.get("opening_summary") and extracted.get("opening_summary"):
-        normalized["opening_summary"] = extracted["opening_summary"]
-    if normalized.get("accepting_students") is None and extracted.get("accepting_students") is not None:
-        normalized["accepting_students"] = extracted["accepting_students"]
-
-    return _normalize_record(normalized) or normalized
+        ),
+        "lab_name": extracted.get("lab_name"),
+        "projects": extracted.get("projects") or [],
+        "programs": extracted.get("program_tags") or [],
+        "opening_summary": extracted.get("opening_summary"),
+        "accepting_students": extracted.get("accepting_students"),
+    }
+    merged = merge_professor_records(normalized, patch)
+    return _normalize_record(merged) or merged
 
 
 async def enrich_records_async(
@@ -458,11 +518,12 @@ if __name__ == "__main__":
     with_desig = sum(1 for r in result if r.get("designation"))
     with_areas = sum(1 for r in result if r.get("research_areas"))
     with_domains = sum(1 for r in result if r.get("research_domains"))
+    with_programs = sum(1 for r in result if r.get("programs"))
     with_labs = sum(1 for r in result if r.get("lab_name"))
     with_projects = sum(1 for r in result if r.get("projects"))
     inst_count = len({r.get("institution_short") for r in result})
     print(
         f"Rows={len(result)} | Institutions={inst_count} | "
         f"email={with_email} | designation={with_desig} | research_areas={with_areas} | "
-        f"domains={with_domains} | labs={with_labs} | projects={with_projects}"
+        f"domains={with_domains} | programs={with_programs} | labs={with_labs} | projects={with_projects}"
     )

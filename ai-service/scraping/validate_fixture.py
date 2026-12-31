@@ -21,6 +21,19 @@ VALID_DOMAINS = {
 }
 VALID_TRACKS = {"AI_ML", "CSE", "ECE_EE"}
 VALID_PROJECT_STATUSES = {"ongoing", "past", "unknown"}
+VALID_SOURCE_TYPES = {"faculty_directory", "program_portal", "openings_board", "lab_page"}
+VALID_PROGRAMS = {
+    "SURGE",
+    "SPARK",
+    "SFP",
+    "SURE",
+    "SRFP",
+    "SFRF",
+    "SURP",
+    "SPURS",
+    "IRCC",
+    "REU",
+}
 
 
 def validate_fixture(path: Path = DEFAULT_FIXTURE) -> int:
@@ -43,6 +56,12 @@ def validate_fixture(path: Path = DEFAULT_FIXTURE) -> int:
             errors.append(f"row {idx}: missing or duplicate source_key={key!r}")
         seen_keys.add(str(key))
 
+        source_type = row.get("source_type")
+        if source_type is not None:
+            if source_type not in VALID_SOURCE_TYPES:
+                errors.append(f"row {idx}: invalid source_type={source_type!r}")
+            counts[f"source_type:{source_type}"] += 1
+
         tracks = row.get("tracks")
         if not isinstance(tracks, list) or any(t not in VALID_TRACKS for t in tracks):
             errors.append(f"row {idx}: invalid tracks={tracks!r}")
@@ -52,6 +71,22 @@ def validate_fixture(path: Path = DEFAULT_FIXTURE) -> int:
             errors.append(f"row {idx}: invalid research_domains={domains!r}")
         if domains:
             counts["with_domains"] += 1
+
+        programs = row.get("programs", [])
+        if programs is not None:
+            if not isinstance(programs, list):
+                errors.append(f"row {idx}: programs is not a list")
+            else:
+                if programs:
+                    counts["with_programs"] += 1
+                for p_idx, prog in enumerate(programs):
+                    if not isinstance(prog, str) or not prog.strip():
+                        errors.append(f"row {idx}.programs[{p_idx}]: invalid program={prog!r}")
+                    else:
+                        norm_prog = prog.strip().upper()
+                        counts[f"program:{norm_prog}"] += 1
+                        if norm_prog not in VALID_PROGRAMS:
+                            counts["unknown_program_tags"] += 1
 
         if row.get("lab_name"):
             counts["with_lab_name"] += 1
@@ -84,6 +119,7 @@ def validate_fixture(path: Path = DEFAULT_FIXTURE) -> int:
     print(f"Rows={total} | errors={len(errors)}")
     for k in (
         "with_domains",
+        "with_programs",
         "with_lab_name",
         "with_projects",
         "with_opening_summary",
@@ -93,7 +129,15 @@ def validate_fixture(path: Path = DEFAULT_FIXTURE) -> int:
         print(f"  {k}: {counts[k]}/{total}")
 
     countries = {k.split(":", 1)[1]: v for k, v in counts.items() if k.startswith("country:")}
+    source_types = {k.split(":", 1)[1]: v for k, v in counts.items() if k.startswith("source_type:")}
+    programs_summary = {k.split(":", 1)[1]: v for k, v in counts.items() if k.startswith("program:")}
     print(f"  countries: {countries}")
+    if source_types:
+        print(f"  source_types: {source_types}")
+    if programs_summary:
+        print(f"  programs: {programs_summary}")
+    if counts["unknown_program_tags"]:
+        print(f"  note: {counts['unknown_program_tags']} non-standard program tag(s) detected")
     for err in errors[:20]:
         print("  ERR:", err)
 

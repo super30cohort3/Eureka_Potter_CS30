@@ -5,6 +5,9 @@ from typing import Any
 
 INSTITUTION_TYPES = {"IIT", "IIIT", "IISc", "NIT", "IGDTUW", "DTU", "STATE_TECH", "GLOBAL"}
 
+SOURCE_TYPES = {"faculty_directory", "program_portal", "openings_board", "lab_page"}
+DEFAULT_SOURCE_TYPE = "faculty_directory"
+
 SCRAPER_MODES = {"http", "playwright", "manual_seed"}
 DEFAULT_SCRAPER_MODE = "http"
 RUNNABLE_STATUSES = {"verified", "js_shell", "unverified"}
@@ -116,6 +119,13 @@ def normalize_track(track: str | None) -> str | None:
     return TRACK_ALIASES.get(raw.upper(), TRACK_ALIASES.get(raw, raw))
 
 
+def resolve_source_type(source: dict[str, Any]) -> str:
+    raw = (source.get("source_type") or "").strip().lower()
+    if raw in SOURCE_TYPES:
+        return raw
+    return DEFAULT_SOURCE_TYPE
+
+
 def resolve_scraper_mode(source: dict[str, Any]) -> str:
     mode = (source.get("scraper_mode") or "").strip().lower()
     if mode in SCRAPER_MODES:
@@ -150,6 +160,10 @@ def normalize_sources_tracks(sources: list[dict[str, Any]]) -> list[dict[str, An
         hint = normalize_track(item.get("track_hint"))
         if hint:
             item["track_hint"] = hint
+        item["source_type"] = resolve_source_type(item)
+        tag = (item.get("program_tag") or "").strip().upper()
+        if tag:
+            item["program_tag"] = tag
         item["scraper_mode"] = resolve_scraper_mode(item)
         normalized.append(item)
     return normalized
