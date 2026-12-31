@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import { ChatbotPage } from '../pages/ChatbotPage.jsx';
 
 export function ChatbotWidget() {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => document.querySelector('.chatbot-widget__body textarea')?.focus(), 80);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   return (
     <div className={`chatbot-widget ${open ? 'is-open' : ''}`}>
       {open && <section className="chatbot-widget__panel" aria-label="EUREKA research assistant">
