@@ -108,15 +108,14 @@ function DiscoveryBulb({ lit }) {
 
 function LandingHeader({ isAuthenticated }) {
   const [open, setOpen] = useState(false);
-  const links = [['Professors', '#professors'], ['Institutes', '/institutions'], ['Opportunities', '/projects'], ['About EUREKA', '#idea']];
+  const links = [['Professors', '#professors'], ['Institutions', '/institutions'], ['Opportunities', '/projects']];
   return (
     <header className="site-header">
-      <Link to="/" className="brand-link" aria-label="EUREKA home"><BrandMark small /></Link>
+      <div className="brand-group"><Link to="/" className="brand-link" aria-label="EUREKA home"><BrandMark small /></Link><span className="brand-divider"/><span className="codesuper30-lockup" aria-label="Code Super 30"><span>CODE</span><strong>30</strong></span></div>
       <nav className={open ? 'nav-open' : ''} aria-label="Main navigation">
         {links.map(([label, href]) => href.startsWith('#')
           ? <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>
           : <Link key={href} to={isAuthenticated ? href : '/login'} onClick={() => setOpen(false)}>{label}</Link>)}
-        <Link className="nav-login" to={isAuthenticated ? '/profile' : '/login'} onClick={() => setOpen(false)}>{isAuthenticated ? 'My Profile' : 'Sign in'}</Link>
         <Link className="nav-cta" to={isAuthenticated ? '/professors' : '/register'} onClick={() => setOpen(false)}>
           {isAuthenticated ? 'Explore EUREKA' : 'Join the ecosystem'} <ArrowUpRight size={15} />
         </Link>
@@ -292,12 +291,9 @@ export function LandingPage() {
       </section>
 
       <footer className="site-footer section-shell">
-        <div className="footer-top">
-          <div><BrandMark small /><p>Ideas don&apos;t grow in isolation.</p></div>
-          <div className="footer-links"><a href="#idea">About</a><a href="#explore">Explore</a><a href="#professors">Professors</a><Link to={isAuthenticated ? "/institutions" : "/login"}>Institutes</Link><Link to={isAuthenticated ? "/projects" : "/login"}>Opportunities</Link><Link to={isAuthenticated ? "/profile" : "/login"}>{isAuthenticated ? "My Profile" : "Sign in"}</Link></div>
-          <button className="theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? '☀ Light theme' : '☾ Dark theme'}</button>
-        </div>
-        <div className="footer-bottom"><span>© 2026 EUREKA · Research Connect</span><span>Discovery is the beginning. Collaboration is the catalyst.</span></div>
+        <div className="potter-footer-brand"><BrandMark small /><span className="potter-footer-name">Potter.</span></div>
+        <p className="potter-incubation">Built under Startup Incubation Initiative in <strong>CodeSuper30</strong>.</p>
+        <p className="potter-team">Arshini · Muskaan · Pooja · Radhika · Saina · Unnati</p>
       </footer>
       <ChatbotWidget />
     </main>
