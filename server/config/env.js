@@ -62,6 +62,7 @@ module.exports = {
   aiTimeoutMs: positiveInt('AI_SERVICE_TIMEOUT_SECONDS', 90) * 1000,
   authRateLimit: positiveInt('AUTH_RATE_LIMIT', 20),
   aiRateLimit: positiveInt('AI_RATE_LIMIT', 20),
+  resumeRateLimit: positiveInt('RESUME_RATE_LIMIT', 10),
   // RAG professor retrieval: "postgres" (default) or "mock" (fixture file).
   professorRetrievalSource: (process.env.PROFESSOR_RETRIEVAL_SOURCE || 'postgres').trim().toLowerCase(),
   professorRetrievalLimit: Math.min(positiveInt('PROFESSOR_RETRIEVAL_LIMIT', 5), MAX_RETRIEVAL_LIMIT),

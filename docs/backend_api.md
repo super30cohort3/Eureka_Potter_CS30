@@ -7,20 +7,23 @@ The base URL is `http://localhost:5000`. Requests and responses are JSON.
 - Success: `{ "data": ... }`. Error: `{ "code": "...", "detail": "..." }`.
 - Every endpoint except `/health`, register and login needs `Authorization: Bearer <token>`.
 - Tokens last 7 days by default.
-- Limits per 15 minutes: 20 register and login requests per IP address, and 20 AI requests per user.
+- Limits per 15 minutes: 20 register and login requests per IP address, 20 AI requests per user,
+  and 10 resume uploads per user.
 
 | Status | Codes |
 | - | - |
-| 400 | `validation_error`, `invalid_json`, `bad_request`, `profile_incomplete` |
+| 400 | `validation_error`, `invalid_json`, `bad_request`, `profile_incomplete`, `resume_missing` |
 | 401 | `unauthorized`, `invalid_credentials` |
 | 404 | `not_found`, `professor_not_found` |
 | 409 | `email_taken` |
 | 413 | `body_too_large` |
+| 415 | `resume_unsupported_type` |
+| 422 | `resume_unreadable`, `resume_no_text` |
 | 429 | `rate_limited`, `ai_quota_exceeded` |
 | 500 | `internal_error` |
 | 501 | `ai_feature_unavailable` |
 | 502 | `ai_bad_response`, `ai_key_rejected`, `ai_upstream_error` |
-| 503 | `ai_unreachable`, `ai_not_configured`, `ai_temporarily_unavailable` |
+| 503 | `ai_unreachable`, `ai_not_configured`, `ai_temporarily_unavailable`, `resume_busy` |
 | 504 | `ai_timeout` |
 
 ## Accounts
@@ -81,6 +84,44 @@ Send only the fields to change. `null` clears an optional text field. Returns th
 | `target_goal` | `publish_paper`, `research_internship`, `professor_collaboration`, `graduate_study` or `other` |
 | `target_goal_details` | 1000 characters |
 | `available_time` | 300 characters |
+
+### `POST /api/users/me/resume`
+
+Fills in the profile form from a file. Send the file itself as the request body (not multipart form data), up to 5 MB:
+
+- a resume as a PDF or Word `.docx`
+- a LinkedIn profile saved from LinkedIn with **Resources > Save to PDF** (**More** in some versions)
+
+```js
+const response = await fetch(`${API_BASE_URL}/api/users/me/resume`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' },
+  body: file, // the File from <input type="file" accept=".pdf,.docx">
+});
+```
+
+```json
+{
+  "data": {
+    "profile": {
+      "academic_year": "2nd year",
+      "course_or_department": "B.Tech Computer Science and Engineering",
+      "technical_skills": ["Python", "PyTorch"],
+      "previous_projects": ["Crop Disease Detector: Trained a CNN that classifies 14 leaf diseases"],
+      "previous_research_experience": "Research Intern, May 2026 – Jul 2026"
+    },
+    "missing": ["research_interests", "target_goal", "target_goal_details", "available_time"]
+  }
+}
+```
+
+**Nothing is saved.** Put `profile` in the form, let the user check it, and save it with `PATCH /api/users/me`.
+`profile` holds only what was found, in the format that `PATCH` accepts. `missing` lists the fields the user still has
+to fill in. Goals and available time are never in a resume. The file is read in memory and not stored.
+
+It uses headings and patterns, not the AI service, so it also works when the AI service is offline. Scanned
+or photographed resumes return `resume_no_text`. The server cannot read a LinkedIn profile from its link: LinkedIn
+blocks automated access, so the user has to export the PDF.
 
 ## Professors
 

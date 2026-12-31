@@ -1,5 +1,5 @@
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
-const { aiRateLimit, authRateLimit } = require('../config/env');
+const { aiRateLimit, authRateLimit, resumeRateLimit } = require('../config/env');
 
 const shared = {
   windowMs: 15 * 60 * 1000,
@@ -17,4 +17,7 @@ const authLimiter = rateLimit({
 // Runs after requireAuth, so each user has their own allowance.
 const aiLimiter = rateLimit({ ...shared, limit: aiRateLimit, keyGenerator: (req) => req.user.id });
 
-module.exports = { authLimiter, aiLimiter };
+// Reading a file is the heaviest thing the server does itself.
+const resumeLimiter = rateLimit({ ...shared, limit: resumeRateLimit, keyGenerator: (req) => req.user.id });
+
+module.exports = { authLimiter, aiLimiter, resumeLimiter };
