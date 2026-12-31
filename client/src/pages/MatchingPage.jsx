@@ -395,7 +395,18 @@ export function MatchingPage({ previewMode = false }) {
             {matches.map((item, idx) => {
               const prof = item.professor || {};
               const score = clampScore(item.score);
-              const strength = getMatchStrength(score);
+              const strength =
+                item.match_strength === 'high' ||
+                item.match_strength === 'moderate' ||
+                item.match_strength === 'low'
+                  ? getMatchStrength(
+                      item.match_strength === 'high'
+                        ? 85
+                        : item.match_strength === 'moderate'
+                          ? 55
+                          : 20
+                    )
+                  : getMatchStrength(score);
 
               return (
                 <article key={item.professor_id || idx} className="surface-card match-card">
@@ -403,7 +414,14 @@ export function MatchingPage({ previewMode = false }) {
                     <div className="match-card__identity">
                       <div className="match-card__badges">
                         <span className="mono-tag">#{idx + 1}</span>
-                        <Badge tone={strength.tone}>{strength.label}</Badge>
+                        <span className={`fit-pill fit-pill--${strength.key}`}>
+                          <span
+                            className="fit-dot"
+                            style={{ backgroundColor: strength.color }}
+                            aria-hidden="true"
+                          />
+                          {strength.label}
+                        </span>
                         {prof.accepting_students === true && (
                           <Badge tone="mint">Accepting students</Badge>
                         )}
@@ -415,7 +433,32 @@ export function MatchingPage({ previewMode = false }) {
                         {prof.institution || prof.institution_short}
                       </p>
                     </div>
-                    <div className={`match-fit-label match-fit-label--${strength.label.toLowerCase()}`}>{strength.label} fit</div>
+                    <div className={`match-fit-label match-fit-label--${strength.key}`}>
+                      <span
+                        className="fit-dot"
+                        style={{ backgroundColor: strength.color }}
+                        aria-hidden="true"
+                      />
+                      {strength.label}
+                    </div>
+                  </div>
+
+                  {/* Single qualitative overall fit bar (no numeric % or sub-criterion scores) */}
+                  <div className="fit-indicator" aria-label={`Overall fit: ${strength.label}`}>
+                    <div className="fit-indicator__track">
+                      <div
+                        className="fit-indicator__fill"
+                        style={{
+                          width:
+                            strength.key === 'high'
+                              ? '88%'
+                              : strength.key === 'moderate'
+                                ? '58%'
+                                : '28%',
+                          backgroundColor: strength.color,
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {item.reason && (

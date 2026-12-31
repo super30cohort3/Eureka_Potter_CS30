@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BookOpen, Building2, LogOut, Menu, Moon, Sun, Users, X } from 'lucide-react';
+import { BookOpen, Building2, LogOut, Menu, Moon, Sparkles, Sun, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { BrandMark } from './BrandMark.jsx';
 import { ChatbotWidget } from './ChatbotWidget.jsx';
@@ -16,6 +16,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const initials = (user?.name || user?.email || 'EU').split(/\\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || '').join('');
 
   const handleLogout = () => { logout(); navigate('/login'); };
@@ -35,6 +36,19 @@ export function AppLayout() {
           <NavLink to="/dashboard" onClick={() => setMenuOpen(false)} className={({ isActive }) => `workspace-nav__link workspace-dashboard-link ${isActive ? 'is-active' : ''}`}>Dashboard</NavLink>
         </nav>
         <div className="workspace-actions">
+          <button
+            type="button"
+            className={`workspace-ask-ai ${chatOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              setChatOpen((v) => !v);
+              setAccountOpen(false);
+            }}
+            aria-label={chatOpen ? 'Close Ask AI assistant' : 'Open Ask AI assistant'}
+            title="Ask AI"
+          >
+            <Sparkles size={14} />
+            <span>Ask AI</span>
+          </button>
           <button type="button" className="workspace-avatar" onClick={() => setAccountOpen((v) => !v)} aria-label="Account menu">{initials}</button>
           {accountOpen && <div className="workspace-account-menu">
             <span>{user?.name || user?.email || 'Researcher'}</span>
@@ -44,7 +58,7 @@ export function AppLayout() {
         </div>
       </header>
       <main className="app-content workspace-content"><Outlet /></main>
-      <ChatbotWidget />
+      <ChatbotWidget open={chatOpen} onOpenChange={setChatOpen} />
     </div>
   );
 }

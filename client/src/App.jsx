@@ -6,17 +6,15 @@ import { BrandMark } from './components/BrandMark.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { ChatbotPage } from './pages/ChatbotPage.jsx';
-import { ConferencesPage } from './pages/ConferencesPage.jsx';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { DiscoveryPage } from './pages/DiscoveryPage.jsx';
-import { FundingPage } from './pages/FundingPage.jsx';
 import { InstitutionsPage } from './pages/InstitutionsPage.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { MatchingPage } from './pages/MatchingPage.jsx';
+import { OpportunitiesPage } from './pages/OpportunitiesPage.jsx';
 import { ProfessorsPage } from './pages/ProfessorsPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
-import { ProjectsPage } from './pages/ProjectsPage.jsx';
 import { ResourcesPage } from './pages/ResourcesPage.jsx';
 
 function PreviewShell({ children }) {
@@ -76,11 +74,12 @@ function App() {
 
         {/* Ecosystem modules */}
         <Route path="/professors" element={<ProfessorsPage />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/funding" element={<FundingPage />} />
+        <Route path="/opportunities" element={<OpportunitiesPage defaultCategory="conferences" />} />
+        <Route path="/projects" element={<OpportunitiesPage defaultCategory="projects" />} />
+        <Route path="/funding" element={<OpportunitiesPage defaultCategory="funding" />} />
+        <Route path="/conferences" element={<OpportunitiesPage defaultCategory="conferences" />} />
         <Route path="/resources" element={<ResourcesPage />} />
         <Route path="/institutions" element={<InstitutionsPage />} />
-        <Route path="/conferences" element={<ConferencesPage />} />
       </Route>
 
       {/* Fallback */}
