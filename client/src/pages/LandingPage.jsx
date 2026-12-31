@@ -125,27 +125,181 @@ function LandingHeader({ isAuthenticated }) {
     </header>
   );
 }
-      <section className="landing-professors section-shell" id="professors">
-        <div className="section-kicker">03 / PEOPLE BEHIND THE IDEAS</div>
-        <div className="section-heading">
-          <h2>Meet the minds<br /><em>moving research forward.</em></h2>
-          <p>Explore faculty members, their institutions and the questions they are working to answer.</p>
-        </div>
-        {facultyLoading ? <div className="faculty-preview-state">Loading faculty preview…</div> : facultyError ? <div className="faculty-preview-state">The faculty preview is temporarily unavailable. Explore the directory after signing in.</div> : faculty.length ? (
-          <div className="landing-faculty-grid">
-            {faculty.map((prof) => <article className="landing-faculty-card" key={prof.id}>
-              <span className="faculty-institution">{prof.institution_short || prof.institution || 'Research faculty'}</span>
-              <h3>{prof.full_name || 'Faculty member'}</h3>
-              <p>{[prof.designation, prof.institution].filter(Boolean).join(' · ') || 'Academic researcher'}</p>
-              <div className="faculty-domains">{(prof.research_areas || []).slice(0, 3).map((area) => <span key={area}>{area}</span>)}</div>
-              {prof.accepting_students === true && <span className="faculty-accepting">Accepting students</span>}
-            </article>)}
+
+export function LandingPage() {
+  const pageRef = useRef(null);
+  const { isAuthenticated, theme, toggleTheme } = useAuth();
+  const [cursor, setCursor] = useState({ x: -100, y: -100 });
+  const [cursorVisible, setCursorVisible] = useState(false);
+  const [cursorOnAction, setCursorOnAction] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [bulbLit, setBulbLit] = useState(false);
+  const [logoRevealed, setLogoRevealed] = useState(false);
+  const [faculty, setFaculty] = useState([]);
+  const [facultyLoading, setFacultyLoading] = useState(true);
+  const [facultyError, setFacultyError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listProfessors({ page: 1, limit: 7 }, controller.signal)
+      .then((result) => setFaculty(result.data.slice(0, 7)))
+      .catch((error) => { if (error?.name !== 'AbortError') setFacultyError(true); })
+      .finally(() => setFacultyLoading(false));
+    return () => controller.abort();
+  }, []);
+
+
+  useEffect(() => {
+    document.body.classList.add('landing-cursor-active');
+    const update = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const p = max > 0 ? window.scrollY / max : 0;
+      setProgress(Math.min(1, Math.max(0, p)));
+      setBulbLit(p > 0.88);
+      setLogoRevealed(p > 0.965);
+    };
+    const move = (e) => {
+      setCursor({ x: e.clientX, y: window.scrollY + e.clientY });
+      setCursorVisible(true);
+      const interactive = e.target instanceof Element && e.target.closest(
+        'a, button, [role="button"], input, select, textarea, summary, label'
+      );
+      setCursorOnAction(Boolean(interactive));
+    };
+    const leave = () => {
+      setCursorVisible(false);
+      setCursorOnAction(false);
+    };
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    window.addEventListener('mousemove', move);
+    document.addEventListener('mouseleave', leave);
+    update();
+    return () => {
+      document.body.classList.remove('landing-cursor-active');
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseleave', leave);
+    };
+  }, []);
+
+  const isFinePointer = typeof window !== 'undefined' && window.matchMedia('(pointer:fine)').matches;
+  const pointer = {
+    x: cursor.x * (1440 / Math.max(window.innerWidth, 1)),
+    y: cursor.y * (3300 / Math.max(document.documentElement.scrollHeight, 1)),
+  };
+
+  return (
+    <main ref={pageRef} className={theme === 'dark' ? 'app theme-dark' : 'app'} id="top">
+      <DiscoveryTrail progress={progress} point={pointer} active={cursorVisible && isFinePointer} />
+      <MagnifierCursor point={{ x: cursor.x, y: cursor.y - window.scrollY }} visible={cursorVisible && isFinePointer} onAction={cursorOnAction} />
+      <LandingHeader isAuthenticated={isAuthenticated} />
+
+      <section className="hero section-shell">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="eyebrow-dot" /> A connected ecosystem for research</div>
+          <h1>Ideas don’t grow<br /><em>in isolation.</em></h1>
+          <p className="hero-sub">Discovery is the beginning.<br />Collaboration is the catalyst.</p>
+          <p className="hero-body">Find the people, knowledge and opportunities that help turn your curiosity into meaningful research.</p>
+          <div className="hero-actions">
+            <Link className="button button-primary" to={isAuthenticated ? '/professors' : '/login'}>
+              {isAuthenticated ? 'Explore EUREKA' : 'Discover EUREKA'} <ArrowUpRight size={17} />
+            </Link>
+            <a className="text-link" href="#idea">Follow the idea <ArrowDown size={16} /></a>
           </div>
-        ) : <div className="faculty-preview-state">Faculty profiles will appear here as the directory is populated.</div>}
-        <div className="faculty-preview-cta">
-          <p>{isAuthenticated ? 'Continue exploring the full faculty directory.' : 'Sign in to explore the full directory and discover mentors aligned with your interests.'}</p>
-          <Link className="button button-primary" to={isAuthenticated ? '/professors' : '/login'}>{isAuthenticated ? 'View professor directory' : 'Sign in to explore more'} <ArrowUpRight size={16}/></Link>
+          <div className="hero-proof"><span className="proof-spark">✳</span> For students, researchers, mentors and institutions</div>
+        </div>
+        <div className="hero-art" aria-label="Abstract pastel shapes representing connected ideas">
+          <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
+          <div className="art-blob blob-lavender" /><div className="art-blob blob-pink" />
+          <div className="art-blob blob-peach" /><div className="art-blob blob-mint" />
+          <div className="art-blob blob-aqua" /><div className="art-spark spark-one">✦</div>
+          <div className="art-spark spark-two">✳</div><div className="art-label">Curiosity<br />connects.</div>
+          <div className="art-path-mini" />
+        </div>
+        <div className="hero-scroll"><span>Scroll to explore</span><span className="scroll-line" /></div>
+      </section>
+
+      <section className="intro section-shell" id="idea">
+        <div className="section-kicker">01 / THE IDEA</div>
+        <div className="intro-grid">
+          <h2>Research is full of<br /><em>brilliant pieces.</em></h2>
+          <div className="intro-text"><p>But the people, projects, resources and opportunities that could bring those pieces together are often scattered.</p><p>EUREKA brings them closer — creating a shared space where curiosity can find direction and collaboration can take shape.</p></div>
+        </div>
+        <div className="fragment-row" aria-hidden="true">
+          {['People', 'Ideas', 'Knowledge', 'Opportunity', 'Impact'].map((x, i) => <div className={`fragment fragment-${i + 1}`} key={x}><span>{['✳', '∞', '⌘', '↗', '✦'][i]}</span><small>{x}</small></div>)}
         </div>
       </section>
 
+      <section className="explore section-shell" id="explore">
+        <div className="section-kicker">02 / WHAT COMES TOGETHER</div>
+        <div className="section-heading"><h2>Everything research needs.<br /><em>Connected.</em></h2><p>From the first question to the next breakthrough, EUREKA helps you find the missing pieces.</p></div>
+        <div className="feature-grid">
+          {features.map(({ icon: Icon, title, text, color, tag }, i) => <article className={`feature-card card-${color}`} key={title}><div className="feature-top"><span className="feature-icon"><Icon size={27} strokeWidth={1.6} /></span><span className="feature-index">0{i + 1}</span></div><span className="feature-tag">{tag}</span><h3>{title}</h3><p>{text}</p><span className="card-arrow"><ArrowUpRight size={18} /></span></article>)}
+        </div>
+      </section>
 
+      <section className="community section-shell" id="community">
+        <div className="section-kicker">03 / A SHARED ECOSYSTEM</div>
+        <div className="section-heading"><h2>Different journeys.<br /><em>One research community.</em></h2><p>Whether you&apos;re starting out, guiding others or building a research culture, there&apos;s a place for you here.</p></div>
+        <div className="audience-grid">
+          {ecosystem.map(({ icon: Icon, title, text }, i) => <article className="audience-card" key={title}><div className={`audience-icon audience-${i}`}><Icon size={25} strokeWidth={1.6} /></div><div><h3>{title}</h3><p>{text}</p></div><ArrowUpRight className="audience-arrow" size={18} /></article>)}
+        </div>
+      </section>
+
+      <section className="landing-professors section-shell" id="professors">
+        <div className="section-kicker">03 / PEOPLE BEHIND THE IDEAS</div>
+        <div className="section-heading"><h2>Meet the minds<br /><em>moving research forward.</em></h2><p>Explore faculty members, their institutions and the questions they are working to answer.</p></div>
+        {facultyLoading ? <div className="faculty-preview-state">Loading faculty preview…</div> : facultyError ? <div className="faculty-preview-state">The faculty preview is temporarily unavailable. Explore the directory after signing in.</div> : faculty.length ? (
+          <div className="landing-faculty-grid">{faculty.map((prof) => <article className="landing-faculty-card" key={prof.id}>
+            <span className="faculty-institution">{prof.institution_short || prof.institution || 'Research faculty'}</span><h3>{prof.full_name || 'Faculty member'}</h3>
+            <p>{[prof.designation, prof.institution].filter(Boolean).join(' · ') || 'Academic researcher'}</p>
+            <div className="faculty-domains">{(prof.research_areas || []).slice(0, 3).map((area) => <span key={area}>{area}</span>)}</div>
+            {prof.accepting_students === true && <span className="faculty-accepting">Accepting students</span>}
+          </article>)}</div>
+        ) : <div className="faculty-preview-state">Faculty profiles will appear here as the directory is populated.</div>}
+        <div className="faculty-preview-cta"><p>{isAuthenticated ? 'Continue exploring the full faculty directory.' : 'Sign in to explore the full directory and discover mentors aligned with your interests.'}</p>
+          <Link className="button button-primary" to={isAuthenticated ? '/professors' : '/login'}>{isAuthenticated ? 'View professor directory' : 'Sign in to explore more'} <ArrowUpRight size={16}/></Link></div>
+      </section>
+
+      <section className="journey section-shell" id="how">
+        <div className="section-kicker">04 / FROM CURIOSITY TO CONTRIBUTION</div>
+        <div className="section-heading"><h2>Follow what<br /><em>you’re curious about.</em></h2><p>A simple journey that helps turn an interest into a meaningful next step.</p></div>
+        <div className="steps-grid">
+          {steps.map((s) => <article className="step-card" key={s.number}><span className="step-number">{s.number}</span><h3>{s.title}</h3><p>{s.text}</p></article>)}
+        </div>
+      </section>
+
+      <section className="more section-shell">
+        <div className="section-kicker">05 / THE TOOLS TO KEEP GOING</div>
+        <div className="more-heading"><h2>Make room for<br /><em>what comes next.</em></h2><p>Research doesn&apos;t stop at making a connection. Keep your work moving with a connected set of resources and spaces.</p></div>
+        <div className="more-grid">
+          {opportunities.map(({ icon: Icon, title, text }, i) => <div className="more-item" key={title}><div className={`more-icon more-${i}`}><Icon size={22} strokeWidth={1.6} /></div><div><h3>{title}</h3><p>{text}</p></div></div>)}
+        </div>
+        <div className="integrity-note"><ShieldCheck size={21} /><p><strong>Built around meaningful research.</strong> We believe in credible profiles, transparent contributions and responsible research practices.</p></div>
+      </section>
+
+      <section className="finale section-shell" id="join">
+        <div className="section-kicker">06 / THE MOMENT OF DISCOVERY</div>
+        <div className="finale-copy"><p className="finale-overline">You followed the questions.</p><h2>And what you’ve been<br />looking for is…</h2></div>
+        <DiscoveryBulb lit={bulbLit} />
+        <div className={`final-brand ${logoRevealed ? 'show-brand' : ''}`}><BrandMark /></div>
+        <p className="finale-tagline">Your next discovery starts here.</p>
+        <Link className="button button-primary final-button" to={isAuthenticated ? '/professors' : '/register'}>
+          {isAuthenticated ? 'Explore Professors' : 'Create your account'} <ArrowUpRight size={17} />
+        </Link>
+      </section>
+
+      <footer className="site-footer section-shell">
+        <div className="footer-top">
+          <div><BrandMark small /><p>Ideas don&apos;t grow in isolation.</p></div>
+          <div className="footer-links"><a href="#idea">About</a><a href="#explore">Explore</a><a href="#professors">Professors</a><Link to={isAuthenticated ? "/institutions" : "/login"}>Institutes</Link><Link to={isAuthenticated ? "/projects" : "/login"}>Opportunities</Link><Link to={isAuthenticated ? "/profile" : "/login"}>{isAuthenticated ? "My Profile" : "Sign in"}</Link></div>
+          <button className="theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? '☀ Light theme' : '☾ Dark theme'}</button>
+        </div>
+        <div className="footer-bottom"><span>© 2026 EUREKA · Research Connect</span><span>Discovery is the beginning. Collaboration is the catalyst.</span></div>
+      </footer>
+      <ChatbotWidget />
+    </main>
+  );
+}
