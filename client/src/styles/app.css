@@ -1628,3 +1628,50 @@ body.landing-cursor-active button { cursor: none; }
   .timeline-card { grid-template-columns: 1fr; }
   .auth-panel { padding: 20px; }
 }
+
+/* EUREKA workspace: compact top navigation and structured directory */
+.app-shell--topnav{min-height:100vh;background:var(--bg);color:var(--ink)}
+.workspace-header{height:76px;position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:34px;padding:0 clamp(18px,4vw,58px);background:var(--surface);border-bottom:1px solid var(--border);box-shadow:0 5px 24px #4B3A2F08}
+.workspace-brand{flex:none;text-decoration:none;color:inherit}
+.workspace-nav{display:flex;align-items:center;gap:7px;flex:1}
+.workspace-nav__link{display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:24px;color:var(--muted);text-decoration:none;font-size:12px;font-weight:650;transition:background .2s,color .2s}
+.workspace-nav__link:hover,.workspace-nav__link.is-active{background:#E9DEFF;color:#4B3A2F}
+.workspace-actions{margin-left:auto;position:relative}
+.workspace-avatar{width:38px;height:38px;border:1px solid var(--border);border-radius:50%;background:#FFE0E3;color:#4B3A2F;font-weight:750}
+.workspace-account-menu{position:absolute;right:0;top:48px;min-width:190px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 36px #4B3A2F20;display:grid;gap:5px}
+.workspace-account-menu span{padding:8px 10px;font-size:12px;font-weight:700}
+.workspace-account-menu button{display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:8px;color:inherit;font-size:12px}
+.workspace-account-menu button:hover{background:var(--bg)}
+.workspace-menu-toggle{display:none}
+.workspace-content{width:min(1320px,calc(100% - 48px));margin:0 auto;padding:34px 0 70px}
+.directory-toolbar{display:grid;grid-template-columns:1fr 1fr 1.4fr 1fr;gap:14px;padding:18px;margin-bottom:18px}
+.directory-toolbar label{display:grid;gap:7px;color:var(--muted);font-size:11px;font-weight:700}
+.directory-toolbar input,.directory-toolbar select{width:100%;min-width:0}
+.directory-table-wrap{overflow:auto}
+.directory-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;min-width:850px}
+.directory-table th{padding:15px 16px;background:#F4EEE5;color:#77675C;font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:750}
+.directory-table td{padding:15px 16px;border-top:1px solid var(--border);vertical-align:middle}
+.directory-table tbody tr:hover{background:#FFFDF8}
+.directory-name{border:0;background:none;padding:0;color:var(--ink);font-weight:750;text-align:left}
+.directory-table td small{display:block;margin-top:5px;color:var(--muted);font-size:10px}
+.directory-domain-list{display:flex;flex-wrap:wrap;gap:5px;max-width:300px}
+.directory-domain-list span{padding:4px 7px;border-radius:12px;background:#E9DEFF;color:#594A66;font-size:10px}
+.muted-cell{color:var(--muted)}
+.chatbot-widget{position:fixed;right:24px;bottom:22px;z-index:60}
+.chatbot-widget__trigger{width:58px;height:58px;border:0;border-radius:50%;display:grid;place-items:center;background:#4B3A2F;color:#FFFDF8;box-shadow:0 8px 28px #4B3A2F35}
+.chatbot-widget__panel{position:absolute;right:0;bottom:72px;width:min(410px,calc(100vw - 32px));height:min(620px,calc(100vh - 115px));background:var(--surface);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:0 18px 60px #4B3A2F30;display:flex;flex-direction:column}
+.chatbot-widget__panel>header{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--border)}
+.chatbot-widget__panel>header strong,.chatbot-widget__panel>header span{display:block}.chatbot-widget__panel>header strong{font-size:13px}.chatbot-widget__panel>header span{font-size:10px;color:var(--muted);margin-top:3px}
+.chatbot-widget__body{overflow:auto;flex:1}.chatbot-widget__body .page-stack{padding:14px;gap:12px}.chatbot-widget__body .page-head{display:none}.chatbot-widget__body .chat-layout{min-height:0;height:100%}
+@media(max-width:850px){.workspace-header{height:68px;gap:12px}.workspace-menu-toggle{display:grid;margin-left:auto}.workspace-nav{display:none;position:absolute;top:67px;left:12px;right:12px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 12px 30px #4B3A2F20;align-items:stretch;flex-direction:column}.workspace-nav.is-open{display:flex}.workspace-actions{margin-left:0}.directory-toolbar{grid-template-columns:1fr 1fr}.workspace-content{width:calc(100% - 28px);padding-top:22px}}
+@media(max-width:520px){.directory-toolbar{grid-template-columns:1fr}.chatbot-widget{right:14px;bottom:14px}.chatbot-widget__panel{right:-2px}}
+
+.match-fit-label{display:inline-flex;align-items:center;padding:8px 12px;border-radius:18px;font-size:11px;font-weight:750;background:#FFF0B9;color:#6D572A;white-space:nowrap}
+.match-fit-label--high{background:#DDF8E9;color:#286344}.match-fit-label--moderate{background:#FFF0B9;color:#765D20}.match-fit-label--low{background:#F4E9E7;color:#80615D}
+.modal-match-summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* Keep the native pointer visible and composer focused inside the floating assistant. */
+.chatbot-widget,.chatbot-widget *{cursor:auto!important}.chatbot-widget button,.chatbot-widget a{cursor:pointer!important}.chatbot-widget__panel{z-index:61}.chatbot-widget__body{min-height:0;overflow:hidden;display:flex;flex-direction:column}.chatbot-widget__body .chat-page,.chatbot-widget__body .page-stack{height:100%;min-height:0;display:flex;flex-direction:column}.chatbot-widget__body .chat-shell{display:flex;flex:1;min-height:0;height:auto;flex-direction:column}.chatbot-widget__body .chat-messages{flex:1;min-height:0;overflow-y:auto}.chatbot-widget__body .chat-composer{position:relative;z-index:2;flex:none;background:var(--surface);border-top:1px solid var(--border)}.chatbot-widget__body .chat-composer textarea{cursor:text!important;caret-color:var(--ink);color:var(--ink);position:relative;z-index:3;outline-offset:2px}.chatbot-widget__body .chat-composer textarea:focus{outline:2px solid #B99AEF;outline-offset:1px}.chatbot-widget__body .chat-send{cursor:pointer!important}
+
+/* Make the complete visible navigation item its hit target. */
+.workspace-header .workspace-nav{position:relative;z-index:32;isolation:isolate}.workspace-header .workspace-nav__link{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:11px 16px;line-height:1.2;pointer-events:auto;cursor:pointer;z-index:1}.workspace-header .workspace-nav__link *{pointer-events:none}.workspace-header .workspace-nav__link:hover{cursor:pointer}

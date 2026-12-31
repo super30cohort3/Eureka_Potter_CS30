@@ -69,7 +69,6 @@ function App() {
       >
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/discover" element={<DiscoveryPage />} />
 
         {/* AI features */}
         <Route path="/ai/chat" element={<ChatbotPage />} />

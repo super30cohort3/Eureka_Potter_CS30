@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { ChatbotWidget } from '../components/ChatbotWidget.jsx';
+import { ProfessorsPage } from './ProfessorsPage.jsx';
 
 const features = [
   { icon: Search, title: 'Discover research', text: 'Explore research interests, publications and projects beyond the boundaries of your own institution.', color: 'lavender', tag: 'Explore' },
@@ -106,34 +108,30 @@ function DiscoveryBulb({ lit }) {
 
 function LandingHeader({ isAuthenticated }) {
   const [open, setOpen] = useState(false);
-  const links = [['The idea', '#idea'], ['Explore', '#explore'], ['Who it’s for', '#community'], ['How it works', '#how']];
+  const links = [['Professors', '#professors'], ['Institutions', '/institutions'], ['Opportunities', '/projects']];
   return (
     <header className="site-header">
-      <a href="#top" className="brand-link" aria-label="EUREKA home"><BrandMark small /></a>
-      <nav className={open ? 'nav-open' : ''}>
-        {links.map(([label, href]) => <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>)}
-        <Link className="nav-login" to={isAuthenticated ? '/dashboard' : '/login'} onClick={() => setOpen(false)}>
-          {isAuthenticated ? 'Dashboard' : 'Sign in'}
-        </Link>
-        <Link className="nav-cta" to={isAuthenticated ? '/dashboard' : '/register'} onClick={() => setOpen(false)}>
-          {isAuthenticated ? 'Open workspace' : 'Join the ecosystem'} <ArrowUpRight size={15} />
-        </Link>
+      <div className="brand-group"><Link to="/" className="brand-link" aria-label="EUREKA home"><BrandMark small /></Link><span className="brand-divider" aria-hidden="true"/><img className="codesuper30-logo" src="/codesuper30-header.png" alt="CodeSuper30" /></div>
+      <nav className={open ? 'nav-open' : ''} aria-label="Main navigation">
+        {links.map(([label, href]) => href.startsWith('#')
+          ? <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>
+          : <Link key={href} to={isAuthenticated ? href : '/login'} onClick={() => setOpen(false)}>{label}</Link>)}
+        <Link className="nav-account" to={isAuthenticated ? '/dashboard' : '/login'} onClick={() => setOpen(false)}>{isAuthenticated ? 'Dashboard' : 'Sign in'}</Link>
       </nav>
-      <button className="menu-toggle" onClick={() => setOpen(!open)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
+      <button className="menu-toggle" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
     </header>
   );
 }
 
 export function LandingPage() {
   const pageRef = useRef(null);
-  const { isAuthenticated, theme, toggleTheme } = useAuth();
+  const { isAuthenticated, theme } = useAuth();
   const [cursor, setCursor] = useState({ x: -100, y: -100 });
   const [cursorVisible, setCursorVisible] = useState(false);
   const [cursorOnAction, setCursorOnAction] = useState(false);
   const [progress, setProgress] = useState(0);
   const [bulbLit, setBulbLit] = useState(false);
   const [logoRevealed, setLogoRevealed] = useState(false);
-
   useEffect(() => {
     document.body.classList.add('landing-cursor-active');
     const update = () => {
@@ -188,8 +186,8 @@ export function LandingPage() {
           <p className="hero-sub">Discovery is the beginning.<br />Collaboration is the catalyst.</p>
           <p className="hero-body">Find the people, knowledge and opportunities that help turn your curiosity into meaningful research.</p>
           <div className="hero-actions">
-            <Link className="button button-primary" to={isAuthenticated ? '/dashboard' : '/login'}>
-              {isAuthenticated ? 'Go to Dashboard' : 'Discover EUREKA'} <ArrowUpRight size={17} />
+            <Link className="button button-primary" to={isAuthenticated ? '/professors' : '/login'}>
+              {isAuthenticated ? 'Explore EUREKA' : 'Discover EUREKA'} <ArrowUpRight size={17} />
             </Link>
             <a className="text-link" href="#idea">Follow the idea <ArrowDown size={16} /></a>
           </div>
@@ -233,6 +231,10 @@ export function LandingPage() {
         </div>
       </section>
 
+      <section className="landing-professors section-shell" id="professors">
+        <ProfessorsPage embedded />
+      </section>
+
       <section className="journey section-shell" id="how">
         <div className="section-kicker">04 / FROM CURIOSITY TO CONTRIBUTION</div>
         <div className="section-heading"><h2>Follow what<br /><em>you’re curious about.</em></h2><p>A simple journey that helps turn an interest into a meaningful next step.</p></div>
@@ -256,19 +258,17 @@ export function LandingPage() {
         <DiscoveryBulb lit={bulbLit} />
         <div className={`final-brand ${logoRevealed ? 'show-brand' : ''}`}><BrandMark /></div>
         <p className="finale-tagline">Your next discovery starts here.</p>
-        <Link className="button button-primary final-button" to={isAuthenticated ? '/dashboard' : '/register'}>
-          {isAuthenticated ? 'Enter Dashboard' : 'Create your account'} <ArrowUpRight size={17} />
+        <Link className="button button-primary final-button" to={isAuthenticated ? '/professors' : '/register'}>
+          {isAuthenticated ? 'Explore Professors' : 'Create your account'} <ArrowUpRight size={17} />
         </Link>
       </section>
 
       <footer className="site-footer section-shell">
-        <div className="footer-top">
-          <div><BrandMark small /><p>Ideas don&apos;t grow in isolation.</p></div>
-          <div className="footer-links"><a href="#idea">About</a><a href="#explore">Explore</a><a href="#community">Community</a><Link to="/login">Sign in</Link></div>
-          <button className="theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? '☀ Light theme' : '☾ Dark theme'}</button>
-        </div>
-        <div className="footer-bottom"><span>© 2026 EUREKA · Research Connect</span><span>Discovery is the beginning. Collaboration is the catalyst.</span></div>
+        <div className="potter-footer-brand"><span className="potter-footer-name">Potter.</span></div>
+        <p className="potter-incubation">Built under Startup Incubation Initiative in <strong>CodeSuper30</strong>.</p>
+        <p className="potter-team">Ashini · Muskan · Puja · Raddhika · Saina · Unnati</p>
       </footer>
+      <ChatbotWidget />
     </main>
   );
 }
