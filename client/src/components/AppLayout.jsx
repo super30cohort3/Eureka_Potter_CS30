@@ -32,6 +32,7 @@ export function AppLayout() {
               <Icon size={16} /><span>{label}</span>
             </NavLink>
           ))}
+          <NavLink to="/dashboard" onClick={() => setMenuOpen(false)} className={({ isActive }) => `workspace-nav__link workspace-dashboard-link ${isActive ? 'is-active' : ''}`}>Dashboard</NavLink>
         </nav>
         <div className="workspace-actions">
           <button type="button" className="workspace-avatar" onClick={() => setAccountOpen((v) => !v)} aria-label="Account menu">{initials}</button>
