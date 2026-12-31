@@ -7,7 +7,7 @@ import { getProfessorById, listProfessors } from '../services/professorApi.js';
 
 const TRACKS = [{ value: '', label: 'All tracks' }, { value: 'AI_ML', label: 'AI / ML' }, { value: 'CSE', label: 'CSE' }, { value: 'ECE_EE', label: 'ECE / EE' }];
 
-export function ProfessorsPage() {
+export function ProfessorsPage({ embedded = false }) {
   const [track, setTrack] = useState('');
   const [institution, setInstitution] = useState('');
   const [q, setQ] = useState('');
@@ -51,7 +51,8 @@ export function ProfessorsPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   return <div className="page-stack">
-    <PageHeader kicker="Research ecosystem" title="Professors & Mentors" description="A searchable faculty directory. Compare institutions, research areas and student availability." actions={<Link to="/ai/match" className="btn-primary"><Sparkles size={15}/> Find relevant mentors</Link>} />
+    {!embedded && <PageHeader kicker="Research ecosystem" title="Professors & Mentors" description="A searchable faculty directory. Compare institutions, research areas and student availability." actions={<Link to="/ai/match" className="btn-primary"><Sparkles size={15}/> Find relevant mentors</Link>} />}
+    {embedded && <div className="embedded-directory-heading"><div><span className="section-kicker">THE FACULTY DIRECTORY</span><h2>Find your research mentor.</h2><p>Search the same live faculty directory used across EUREKA.</p></div></div>}
     <div className="surface-card directory-toolbar">
       <label>Research track<select value={track} onChange={(e) => { setPage(1); setTrack(e.target.value); }}>{TRACKS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
       <label>Institution<input value={institution} onChange={(e) => { setPage(1); setInstitution(e.target.value); }} placeholder="Institution name or code"/></label>
