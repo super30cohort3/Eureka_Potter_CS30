@@ -31,3 +31,19 @@ CREATE INDEX IF NOT EXISTS idx_professors_source_type ON professors (source_type
 CREATE INDEX IF NOT EXISTS idx_professors_research_domains_gin ON professors USING gin (research_domains);
 CREATE INDEX IF NOT EXISTS idx_professors_programs_gin ON professors USING gin (programs);
 CREATE INDEX IF NOT EXISTS idx_professors_projects_gin ON professors USING gin (projects);
+
+CREATE OR REPLACE FUNCTION set_professors_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_professors_updated_at ON professors;
+CREATE TRIGGER trg_professors_updated_at
+  BEFORE UPDATE ON professors
+  FOR EACH ROW
+  EXECUTE FUNCTION set_professors_updated_at();
