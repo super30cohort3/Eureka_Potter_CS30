@@ -79,12 +79,12 @@ export function OpportunitiesPage({ defaultCategory = 'conferences' }) {
         kicker="Research ecosystem"
         title="Opportunities"
         description="Explore Conferences, Open Projects, and Funding Opportunities in one organized place."
-        badge={<Badge tone="peach">Sample mock data · API pending</Badge>}
+        badge={<Badge tone="peach">Preview listings</Badge>}
       />
 
-      <StateBanner type="info" title="Preview entries only — no live opportunities API yet">
-        These records are clearly labelled placeholders from <code>src/mocks/opportunitiesMocks.js</code>{' '}
-        for local frontend testing. Do not rely on sample deadlines or eligibility details as real calls.
+      <StateBanner type="info" title="Preview listings">
+        These are sample entries while live conferences, projects, and funding calls are being
+        connected. Please verify official deadlines and eligibility before applying.
       </StateBanner>
 
       {/* Category tabs */}
