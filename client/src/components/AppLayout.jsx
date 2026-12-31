@@ -22,7 +22,7 @@ export function AppLayout() {
   return (
     <div className={`app-shell app-shell--topnav ${theme === 'dark' ? 'theme-dark' : ''}`}>
       <header className="workspace-header">
-        <NavLink to="/" className="workspace-brand"><BrandMark small /></NavLink>
+        <NavLink to="/" className="workspace-brand workspace-brand-group"><BrandMark small /><span className="brand-divider" aria-hidden="true"/><img className="codesuper30-logo" src="/codesuper30-header.png" alt="CodeSuper30" /></NavLink>
         <button type="button" className="ui-icon-btn workspace-menu-toggle" onClick={() => setMenuOpen((v) => !v)} aria-label="Toggle navigation">
           {menuOpen ? <X size={19} /> : <Menu size={19} />}
         </button>
