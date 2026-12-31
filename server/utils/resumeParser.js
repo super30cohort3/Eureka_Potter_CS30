@@ -13,7 +13,9 @@ const DATE_RANGE = new RegExp(
 const SINGLE_DATE = new RegExp(`(?:\\s{2,}|[|(,–—-]\\s*)(?:(?:${MONTHS})\\.?\\s*)?(?:19|20)\\d{2}\\)?\\s*$`, 'i');
 const BULLET = /^\s*(?:[•●○◦▪■□►▶➢➤✓✔❖·∗*\u2212\uf0b7\uf0a7]|[-–—](?=\s)|o(?=\s+[A-Z]))\s*/;
 const NUMBERED = /^\s*\(?\d{1,2}[.)]\s+/;
-const LINK_WORDS = /(?:https?:\/\/|www\.)\S+|\b(?:github|gitlab|live demo|demo|link|website|source code|code|view project|certificate)\b(?=\s*(?:$|[|,\])]))/gi;
+const URL_TEXT = /(?:https?:\/\/|www\.)\S+/gi;
+// "Campus Carpool   Link" and "Campus Carpool | GitHub", but not "Personal Website".
+const LINK_WORDS = /(?<=^|\s{2}|[|([,–—-]\s*)(?:github|gitlab|live demo|demo|link|website|source code|code|view project|certificate)(?=\s*(?:$|[|,\])]))/gi;
 
 const HEADINGS = [
   ['education', /^(?:education(?:al)?(?: (?:background|qualifications?|details|history))?|academics?(?: (?:background|qualifications?|details|profile|record))?|qualifications?|scholastic (?:record|achievements?))$/],
@@ -22,14 +24,14 @@ const HEADINGS = [
   ['skills', /^(?:(?:technical |top |key |core |relevant |computer |programming |software |hard )?skills?(?: ?(?:set|summary|highlights|(?:and|&) (?:tools|technologies|interests|abilities|expertise|competencies)))?|tech(?:nical)? (?:stack|proficienc(?:y|ies)|expertise|knowledge|competencies)|technologies|tools(?: (?:and|&) technologies)?|(?:core )?competencies|areas of expertise)$/],
   ['projects', /^(?:(?:academic |personal |key |selected |major |minor |technical |notable |course |relevant |side )?projects?(?: (?:work|experience|undertaken|details))?|projects? (?:and|&) \w+)$/],
   ['experience', /^(?:(?:work |professional |relevant |industry |industrial )?experiences?|(?:work|employment|professional) (?:history|background)|employment|internships?(?: experience| (?:and|&) (?:training|experience|work experience))?|(?:work )?experience (?:and|&) \w+|industrial training)$/],
-  ['other', /^(?:(?:professional |career |profile |executive )?(?:summary|objective|profile|overview)|about(?: me)?|contact(?: (?:me|info|information|details))?|personal (?:details|information|profile)|(?:licenses? (?:and|&) )?certifi(?:cations?|cates?)(?: (?:and|&) .+)?|courses?(?:work)?|relevant course ?work|courses (?:and|&) certifications?|(?:honou?rs?|awards?|achievements?|accomplishments?|scholarships?)(?:[ -]?(?:and|&|,)?[ -]?(?:honou?rs?|awards?|achievements?|accomplishments?|certifications?|activities))*|(?:positions?|por)(?: of (?:responsibility|responsibilities))?|responsibilities|leadership(?: .+)?|(?:extra|co)[ -]?curricular(?: activities)?|activities|volunteer(?:ing|s)?(?: experience| work)?|languages?(?: known)?|hobbies(?: .+)?|interests(?: (?:and|&) .+)?|soft skills|strengths|references?|declaration|patents?|test scores|miscellaneous|links|workshops?(?: .+)?|conferences?(?: .+)?)$/],
+  ['other', /^(?:(?:professional |career |profile |executive )?(?:summary|objective|profile|overview)|about(?: me)?|contact(?: (?:me|info|information|details))?|personal (?:details|information|profile)|(?:licenses? (?:and|&) )?certifi(?:cations?|cates?)(?: (?:and|&) .+)?|courses?(?:work)?|relevant course ?work|courses (?:and|&) certifications?|(?:honou?rs?|awards?|achievements?|accomplishments?|scholarships?)(?:[ -]?(?:and|&|,)?[ -]?(?:honou?rs?|awards?|achievements?|accomplishments?|certifications?|activities))*|(?:positions?|por)(?: of (?:responsibility|responsibilities))?|responsibilities|leadership(?: .+)?|(?:extra|co)[ -]?curriculars?(?: .+)?|activities|volunteer(?:ing|s)?(?: experience| work)?|languages?(?: known)?|hobbies(?: .+)?|interests(?: (?:and|&) .+)?|soft skills|strengths|references?|declaration|patents?|test scores|miscellaneous|links|workshops?(?: .+)?|conferences?(?: .+)?)$/],
 ];
 
 // Words that show up in skill lists but are not skills.
 const NOT_SKILLS = /^(?:basics?|beginner|intermediate|advanced|expert|proficient|familiar(?:ity)?|working knowledge|etc\.?|and|others?|programming languages?|languages?|tools?|frameworks?|libraries|databases?|technologies|platforms?|software|hardware|domains?|concepts?|coursework|soft skills|fluent|native|(?:full |limited |native )?.*\b(?:professional|bilingual|elementary)(?: proficiency| working)?|english|hindi|tamil|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|urdu|odia|assamese|sanskrit|french|german|spanish|japanese|chinese|mandarin|korean)$/i;
 
 // Used only when a resume has no skills section. Matched as whole words, in this exact case.
-const KNOWN_SKILLS = ['Python', 'Java', 'JavaScript', 'TypeScript', 'C++', 'C#', 'Go', 'Rust', 'Kotlin', 'Swift', 'MATLAB', 'Verilog', 'VHDL', 'SystemVerilog', 'SQL', 'HTML', 'CSS', 'React', 'Angular', 'Vue', 'Node.js', 'Express', 'Next.js', 'Django', 'Flask', 'FastAPI', 'Spring Boot', 'TensorFlow', 'PyTorch', 'Keras', 'scikit-learn', 'Scikit-learn', 'OpenCV', 'NumPy', 'Pandas', 'pandas', 'Matplotlib', 'Hugging Face', 'LangChain', 'Machine Learning', 'Deep Learning', 'Computer Vision', 'Natural Language Processing', 'NLP', 'Reinforcement Learning', 'Data Structures', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Firebase', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'GCP', 'Git', 'Linux', 'LaTeX', 'Arduino', 'Raspberry Pi', 'Embedded C', 'FPGA', 'Simulink', 'Cadence Virtuoso', 'LTspice', 'Xilinx Vivado', 'ROS', 'Tableau', 'Power BI', 'Figma'];
+const KNOWN_SKILLS = ['Python', 'Java', 'JavaScript', 'TypeScript', 'C++', 'C#', 'Go', 'Rust', 'Kotlin', 'Swift', 'MATLAB', 'Verilog', 'VHDL', 'SystemVerilog', 'SQL', 'HTML', 'CSS', 'React', 'Angular', 'Vue', 'Node.js', 'Express', 'Next.js', 'Django', 'Flask', 'FastAPI', 'Spring Boot', 'TensorFlow', 'PyTorch', 'Keras', 'scikit-learn', 'Scikit-learn', 'OpenCV', 'NumPy', 'Pandas', 'pandas', 'Matplotlib', 'Hugging Face', 'LangChain', 'Machine Learning', 'Deep Learning', 'Computer Vision', 'Natural Language Processing', 'NLP', 'Generative AI', 'Reinforcement Learning', 'Data Structures', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Firebase', 'Docker', 'Kubernetes', 'AWS', 'Azure', 'GCP', 'Git', 'Linux', 'LaTeX', 'Arduino', 'Raspberry Pi', 'Embedded C', 'FPGA', 'Simulink', 'Cadence Virtuoso', 'LTspice', 'Xilinx Vivado', 'ROS', 'Tableau', 'Power BI', 'Figma'];
 
 // [pattern, name shown, usual length in years]
 const DEGREES = [
@@ -133,7 +135,8 @@ function splitSections(lines, isLinkedIn) {
 
 const unique = (items) => [...new Map(items.map((item) => [item.toLowerCase(), item])).values()];
 
-function splitList(lines, maxWords) {
+// Items longer than maxWords are sentences: readSentence returns the items found in one.
+function splitList(lines, maxWords, readSentence = () => []) {
   return unique(
     lines
       .filter(Boolean)
@@ -144,21 +147,24 @@ function splitList(lines, maxWords) {
           .split(/[,;|•●·]| {3,}|\s\/\s|\s[–—-]\s/)
       )
       .map((item) => trimEdges(item).replace(/^and\s+/i, '').replace(/\.$/, ''))
-      .filter((item) => item.length > 0 && item.length <= 60 && item.split(' ').length <= maxWords)
+      .flatMap((item) => (item.length > 60 || item.split(' ').length > maxWords ? readSentence(item) : item || []))
   );
 }
 
-function findSkills(section, allText) {
-  // "Python (NumPy, Pandas)" lists three skills.
-  const flat = (section || []).map(
-    (line) => line && { ...line, text: line.text.replace(/\(programming language\)/gi, '').replace(/\s*\(/g, ', ').replace(/\)/g, '') }
-  );
-  const listed = splitList(flat, 5).filter((item) => !NOT_SKILLS.test(item) && /[a-z]/i.test(item));
-  if (listed.length) return listed.slice(0, 50);
+function knownSkillsIn(text) {
   const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return unique(
-    KNOWN_SKILLS.filter((skill) => new RegExp(`(?<![\\w+#.])${escape(skill)}(?![\\w+#]|\\.\\w)`).test(allText))
-  );
+  return KNOWN_SKILLS.filter((skill) => new RegExp(`(?<![\\w+#.])${escape(skill)}(?![\\w+#]|\\.\\w)`).test(text));
+}
+
+function findSkills(section = [], allText) {
+  // When the skills are bullets, the plain lines between them are sub-headings: "Web Development".
+  const hasBullets = section.some((line) => line && BULLET.test(line.text));
+  const flat = section
+    .filter((line) => line && (!hasBullets || BULLET.test(line.text) || /[,:|]/.test(line.text)))
+    // "Python (NumPy, Pandas)" lists three skills.
+    .map((line) => ({ ...line, text: line.text.replace(/\(programming language\)/gi, '').replace(/\s*\(/g, ', ').replace(/\)/g, '') }));
+  const listed = splitList(flat, 5, knownSkillsIn).filter((item) => !NOT_SKILLS.test(item) && /[a-z]/i.test(item));
+  return (listed.length ? listed : unique(knownSkillsIn(allText))).slice(0, 50);
 }
 
 const yearOf = (text) => {
@@ -288,11 +294,12 @@ function describeProject({ title, details }) {
       .split(/ {3,}/)[0]
       .replace(DATE_RANGE, ' ')
       .replace(SINGLE_DATE, ' ')
+      .replace(URL_TEXT, ' ')
       .replace(LINK_WORDS, ' ')
       .replace(/\[\s*\]|\(\s*\)/g, ' ')
   );
   if (!/[a-z]{2}/i.test(name)) return null;
-  const summary = trimEdges((details[0] || '').replace(DATE_RANGE, ' ').replace(LINK_WORDS, ' '));
+  const summary = trimEdges((details[0] || '').replace(DATE_RANGE, ' ').replace(URL_TEXT, ' '));
   return shorten(summary ? `${name}: ${capitalize(summary)}` : name, 300);
 }
 

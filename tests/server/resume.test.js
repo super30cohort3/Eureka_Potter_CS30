@@ -129,6 +129,24 @@ test('a sentence that wraps is joined, and a new entry is not', () => {
   assert.deepEqual(profile.previous_projects, ['Rail Delays: Predicts how late a train will be from weather, route and past delays.']);
 });
 
+test('skills written as sentences under sub-headings', () => {
+  const profile = parse([
+    'SKILLS', 'Core CS', '• Programming languages: C, C++', 'Web Development', '• Frontend development using HTML and CSS',
+    '• JavaScript (DOM manipulation)', 'EXTRACURRICULAR AND CREATIVE ACHIEVEMENTS', 'Fine Arts', '• Painting, dance',
+  ]);
+  assert.deepEqual(profile.technical_skills, ['C', 'C++', 'HTML', 'CSS', 'JavaScript', 'DOM manipulation']);
+});
+
+test('project links are removed and ordinary words are kept', () => {
+  const profile = parse([
+    'PROJECTS', 'Coupon Wallet | Firebase   Link', '• Reads the brand, code, expiry from photos', 'Personal Website   GitHub', '• Built with React',
+  ]);
+  assert.deepEqual(profile.previous_projects, [
+    'Coupon Wallet | Firebase: Reads the brand, code, expiry from photos',
+    'Personal Website: Built with React',
+  ]);
+});
+
 test('courses and years', () => {
   const course = (...lines) => {
     const { course_or_department: name, academic_year: year } = parse(['EDUCATION', ...lines]);
