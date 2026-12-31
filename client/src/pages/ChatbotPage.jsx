@@ -172,6 +172,7 @@ export function ChatbotPage() {
 
         <form className="chat-composer" onSubmit={handleSubmit}>
           <textarea
+            autoFocus
             ref={inputRef}
             rows={2}
             maxLength={4000}
