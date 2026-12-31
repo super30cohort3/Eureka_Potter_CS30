@@ -16,7 +16,6 @@ MATCH_BODY = {"profile": {}, "professors": []}
     "path, body",
     [
         ("/ai/chat", {"message": "hello"}),
-        ("/ai/roadmap", {"research_interests": ["machine learning"]}),
         ("/ai/match", MATCH_BODY),
     ],
 )
@@ -31,7 +30,6 @@ def test_ai_routes_reject_missing_key(path, body):
     "path, body",
     [
         ("/ai/chat", {"message": "hello"}),
-        ("/ai/roadmap", {"research_interests": ["machine learning"]}),
         ("/ai/match", MATCH_BODY),
     ],
 )
@@ -46,7 +44,6 @@ def test_ai_routes_reject_wrong_key(path, body):
     "path, body",
     [
         ("/ai/chat", {"message": "hello"}),
-        ("/ai/roadmap", {"research_interests": ["machine learning"]}),
         ("/ai/match", MATCH_BODY),
     ],
 )
@@ -80,8 +77,8 @@ def test_health_is_not_protected():
     assert response.json()["status"] == "ok"
 
 
-def test_match_accepts_valid_key_without_gemini(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_match_accepts_valid_key_without_ollama(monkeypatch):
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     client = TestClient(app, headers={"X-Internal-Key": INTERNAL_KEY})
     response = client.post("/ai/match", json=MATCH_BODY)
     assert response.status_code == 200

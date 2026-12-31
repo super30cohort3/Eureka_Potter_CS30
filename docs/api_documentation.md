@@ -4,6 +4,8 @@
 
 Base URL (local): `http://localhost:8000`
 
+The only AI provider is a local Ollama server (`llama3.1:8b`). Gemini is no longer used.
+
 ### Authentication
 
 All `/ai/*` endpoints require the `X-Internal-Key` header. Express sends it.
@@ -19,24 +21,44 @@ Returns `{"status": "ok", "service": "researchconnect-ai-service"}`.
 
 ### `POST /ai/chat`
 
-Research assistant chatbot. Body: `{"message": "..."}` and optional `history`.
-Uses Gemini.
+Research assistant chatbot. Uses local Ollama (`llama3.1:8b`) and makes exactly one model call.
 
-### `POST /ai/roadmap`
+Body:
 
-AI research roadmap. Body: the nine user profile fields at top level:
-`academic_year`, `course_or_department`, `technical_skills`,
-`previous_projects`, `research_interests`, `previous_research_experience`,
-`target_goal`, `target_goal_details`, `available_time`.
+```json
+{
+  "message": "Find professors working in computer vision in India",
+  "history": [{ "role": "user", "text": "Hi" }],
+  "professors": [
+    {
+      "name": "Dr. Example Name",
+      "institution": "IIT Delhi",
+      "department": "CSE",
+      "country": "India",
+      "research_areas": ["Computer vision"],
+      "research_domains": ["Artificial intelligence"],
+      "tracks": ["AI_ML"],
+      "lab_name": "Vision Lab",
+      "projects": ["Retinal image analysis"],
+      "opening_summary": "One PhD opening.",
+      "profile_url": "https://example.edu/faculty/example",
+      "accepting_students": true
+    }
+  ]
+}
+```
 
-Express checks for an incomplete profile and returns `400 profile_incomplete`
-before calling this endpoint. The AI service returns `422` if all nine fields
-are empty. Uses Gemini.
+- `history` is optional (max 50 messages).
+- `professors` is optional (max 8 items, list fields max 10 items each). Express retrieves up to 5
+  professors from the database and sends bounded context without email.
+- Professor records are treated as untrusted data in the prompt. The model must not invent
+  professor details and must say when no matching records were found.
+
+Response: `{"reply": "...", "model": "llama3.1:8b"}`.
 
 ### `POST /ai/match`
 
-Smart Matching and Recommendations. Deterministic and rule-based. Does not use
-Gemini or embeddings.
+Smart Matching and Recommendations. Deterministic and rule-based. Does not use Ollama or embeddings.
 
 Request:
 
@@ -63,6 +85,8 @@ Request:
       "department_raw": "NITT CSE",
       "tracks": ["AI_ML", "CSE"],
       "research_areas": ["Computer vision"],
+      "research_domains": ["Artificial intelligence"],
+      "projects": ["Image segmentation"],
       "lab_name": null,
       "email": "example@example.edu",
       "profile_url": "https://example.edu/faculty/example",
@@ -80,41 +104,12 @@ Response (sorted by score, then professor id):
   {
     "professor_id": "sha256:ab12...",
     "score": 87,
-    "reason": "Matches your interest in Computer vision."
+    "match_strength": "high",
+    "reason": "Matches your interest in Computer vision. Fits your CSE track."
   }
 ]
 ```
 
-- `score` is an integer from 0 to 100.
-- Every professor sent gets one result.
-- Empty `professors` returns `[]`.
-- Up to 500 professors per request; more returns `422`.
-- Duplicate professor ids return `422`.
-- Extra professor fields are ignored.
-- Null `tracks` or `research_areas` are treated as empty lists.
-- `full_name` can be `null`.
-- Research points use concept or synonym matches at full credit and
-  single-word matches at 40% credit. Generic words do not count.
-- Skill track hints give 25% credit; project track hints give 50% credit.
-- Target goal points need professor research areas that overlap the student's
-  interests, skills or projects. A lab name or any research area is not enough.
-- URLs are removed from reasons.
-
-Error format for AI service errors:
-
-```json
-{"code": "ai_upstream_error", "detail": "..."}
-```
-
-Validation errors (`422`) use the same shape, with a list in `detail`:
-
-```json
-{"code": "validation_error", "detail": [{"type": "missing", ...}]}
-```
-
-## Express backend
-
-Express handles user authentication, fetches the logged-in user's profile, and
-sends `X-Internal-Key` on every AI service call. Express handles incomplete
-profile checks (`400 profile_incomplete`), basic filtering (track, institution,
-search, pagination), and sorting/joining full professor objects for `/ai/match`.
+`match_strength` is `high` (score 70 or more), `moderate` (40 to 69) or `low` (below 40).
+`research_domains` and `projects` are optional; they help match technical skills and projects.
+`reason` is a short explanation built only from scoring evidence.

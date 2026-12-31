@@ -16,8 +16,8 @@ ResearchConnect is a research-focused platform designed to connect students, res
 You need Node 22+, Python 3.10+ and PostgreSQL. Run these from the repository root.
 
 1. Create the database: `createdb researchconnect`
-2. Copy `.env.example` to `.env`. Set `DATABASE_URL`, `JWT_SECRET` and `AI_INTERNAL_KEY`, and add a line
-   with your `GEMINI_API_KEY` for chat and roadmap.
+2. Copy `.env.example` to `.env`. Set `DATABASE_URL`, `JWT_SECRET` and `AI_INTERNAL_KEY`. Start Ollama
+   with the `llama3.1:8b` model for the chatbot. Set `DATABASE_SSL=true` when your database needs SSL.
 3. Install everything:
 
    ```bash

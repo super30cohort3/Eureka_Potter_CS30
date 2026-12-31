@@ -1,14 +1,21 @@
 const { z } = require('zod');
 const professors = require('../models/professorModel');
 const { AI_PROFILE_FIELDS } = require('../models/userModel');
+const { professorRetrievalLimit } = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const { callAi } = require('./aiClient');
+const { getProfessorRepository } = require('./professorRepository');
 
 // The most professors that POST /ai/match accepts in one request.
 const MAX_CANDIDATES = 500;
 
 const matchResults = z.array(
-  z.object({ professor_id: z.string(), score: z.number().min(0).max(100), reason: z.string() })
+  z.object({
+    professor_id: z.string(),
+    score: z.number().min(0).max(100),
+    match_strength: z.enum(['high', 'moderate', 'low']).optional(),
+    reason: z.string(),
+  })
 );
 
 function buildAiProfile(user) {
@@ -20,12 +27,17 @@ function buildAiProfile(user) {
   return profile;
 }
 
-function chat(message) {
-  return callAi('/ai/chat', message);
-}
-
-function createRoadmap(user) {
-  return callAi('/ai/roadmap', buildAiProfile(user));
+// Retrieve a small bounded set of relevant professors, then send the message,
+// history and context to the AI service. Retrieval errors do not break chat:
+// the model can still answer general research questions.
+async function chat({ message, history = [] }, repository = getProfessorRepository()) {
+  let professorContext = [];
+  try {
+    professorContext = await repository.retrieve(message, { limit: professorRetrievalLimit });
+  } catch (error) {
+    console.error('Professor retrieval failed; answering without professor records:', error.message);
+  }
+  return callAi('/ai/chat', { message, history, professors: professorContext });
 }
 
 // The database does the filtering, the AI service ranks everyone who is left, and
@@ -52,4 +64,4 @@ async function matchProfessors(user, { limit, ...filters }) {
     .slice(0, limit);
 }
 
-module.exports = { chat, createRoadmap, matchProfessors };
+module.exports = { chat, matchProfessors };

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from matching.explanations import build_reason
 from matching.schemas import MatchRequest, MatchResult
-from matching.scoring import score_professor
+from matching.scoring import classify_match_strength, score_professor
 
 
 def match_professors(request: MatchRequest) -> list[MatchResult]:
@@ -20,6 +20,7 @@ def match_professors(request: MatchRequest) -> list[MatchResult]:
             MatchResult(
                 professor_id=professor.id,
                 score=score,
+                match_strength=classify_match_strength(score),
                 reason=build_reason(evidence),
             )
         )

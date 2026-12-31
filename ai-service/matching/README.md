@@ -6,8 +6,8 @@ Smart Matching and Recommendations for the AI service.
 It returns one result for every professor, sorted by descending score (0–100),
 with a short reason.
 
-Matching is deterministic and rule-based. It does not use Gemini or
-embeddings. It works without any Gemini API key.
+Matching is deterministic and rule-based. It does not use an AI model or
+embeddings. It works without any API key.
 
 ## Modules
 

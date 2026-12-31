@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { getFriendlyErrorMessage } from '../services/api.js';
 
 const ROLES = [
-  { value: 'student', label: 'Student', hint: 'Explore mentors, roadmaps & internships' },
+  { value: 'student', label: 'Student', hint: 'Explore mentors & internships' },
   { value: 'researcher', label: 'Researcher', hint: 'Find collaborators, papers & funding' },
   { value: 'professor', label: 'Professor', hint: 'Connect with students & faculty' },
 ];
@@ -95,10 +95,6 @@ export function LoginPage({ initialMode = 'login' }) {
               <span>Refine questions and plan next steps</span>
             </div>
             <div>
-              <strong>Personalized Roadmap</strong>
-              <span>Structured milestones from your profile</span>
-            </div>
-            <div>
               <strong>Smart Faculty Matching</strong>
               <span>Ranked professor recommendations</span>
             </div>
@@ -142,7 +138,7 @@ export function LoginPage({ initialMode = 'login' }) {
           <h2>{mode === 'login' ? 'Welcome back' : 'Join the ecosystem'}</h2>
           <p className="auth-subtitle">
             {mode === 'login'
-              ? 'Sign in to access your research workspace, roadmap, and mentor matches.'
+              ? 'Sign in to access your research workspace and mentor matches.'
               : 'Create your EUREKA account to start discovering research and collaborators.'}
           </p>
 

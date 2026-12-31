@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, Route as RouteIcon, Save, Sparkles } from 'lucide-react';
+import { RefreshCw, Save, Sparkles } from 'lucide-react';
 import { Badge, LoadingSpinner, PageHeader, StateBanner, TagInput } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getFriendlyErrorMessage } from '../services/api.js';
@@ -101,13 +101,10 @@ export function ProfilePage() {
       <PageHeader
         kicker="Research identity"
         title="Your Profile"
-        description="Keep your profile updated so the Research Roadmap and Smart Matching reflect your background accurately."
+        description="Keep your profile updated so Smart Matching reflects your background accurately."
         badge={<Badge tone="mint">{completion}% complete</Badge>}
         actions={
           <div className="btn-group">
-            <Link to="/ai/roadmap" className="btn-secondary">
-              <RouteIcon size={15} /> Roadmap
-            </Link>
             <Link to="/ai/match" className="btn-secondary">
               <Sparkles size={15} /> Match
             </Link>
@@ -183,7 +180,7 @@ export function ProfilePage() {
           <div className="profile-section">
             <div className="profile-section__head">
               <h2>Skills &amp; research background</h2>
-              <p>Used directly by the AI Roadmap generator and professor matching.</p>
+              <p>Used directly by Smart Matching.</p>
             </div>
             <div className="form-grid">
               <div className="form-field form-field--full">

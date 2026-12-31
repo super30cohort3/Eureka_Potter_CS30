@@ -18,7 +18,6 @@ import { ProfessorsPage } from './pages/ProfessorsPage.jsx';
 import { ProfilePage } from './pages/ProfilePage.jsx';
 import { ProjectsPage } from './pages/ProjectsPage.jsx';
 import { ResourcesPage } from './pages/ResourcesPage.jsx';
-import { RoadmapPage } from './pages/RoadmapPage.jsx';
 
 function PreviewShell({ children }) {
   const { theme } = useAuth();
@@ -72,9 +71,8 @@ function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/discover" element={<DiscoveryPage />} />
 
-        {/* Three critical AI features */}
+        {/* AI features */}
         <Route path="/ai/chat" element={<ChatbotPage />} />
-        <Route path="/ai/roadmap" element={<RoadmapPage />} />
         <Route path="/ai/match" element={<MatchingPage />} />
 
         {/* Ecosystem modules */}

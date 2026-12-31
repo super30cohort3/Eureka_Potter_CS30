@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Send, Sparkles, Trash2, User } from 'lucide-react';
 import { Badge, LoadingSpinner, PageHeader, StateBanner } from '../components/ui.jsx';
+import { MarkdownMessage } from '../components/MarkdownMessage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { sendChatMessage } from '../services/aiApi.js';
 import { getFriendlyErrorMessage } from '../services/api.js';
@@ -146,7 +147,9 @@ export function ChatbotPage() {
                     <strong>{msg.role === 'user' ? user?.name || 'You' : 'Eureka AI'}</strong>
                     <span>{msg.timestamp}</span>
                   </div>
-                  <div className="chat-bubble__text">{msg.text}</div>
+                  <div className="chat-bubble__text">
+                    {msg.role === 'assistant' ? <MarkdownMessage text={msg.text} /> : msg.text}
+                  </div>
                   {msg.model && <small className="chat-bubble__model">{msg.model}</small>}
                 </div>
               </div>

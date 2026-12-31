@@ -18,8 +18,9 @@ from dotenv import load_dotenv
 AI_SERVICE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = AI_SERVICE_DIR.parent
 
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
+DEFAULT_OLLAMA_TIMEOUT_SECONDS = 120.0
 DEFAULT_MAX_HISTORY_MESSAGES = 10
 
 
@@ -53,24 +54,25 @@ def _read_positive_int(name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    gemini_api_key: str
-    gemini_model: str
-    gemini_timeout_seconds: float
     chat_max_history_messages: int
     ai_internal_key: str = ""
+    ollama_base_url: str = DEFAULT_OLLAMA_BASE_URL
+    ollama_model: str = DEFAULT_OLLAMA_MODEL
+    ollama_timeout_seconds: float = DEFAULT_OLLAMA_TIMEOUT_SECONDS
 
 
 def get_settings() -> Settings:
     load_environment()
-    model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
     return Settings(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=model,
-        gemini_timeout_seconds=_read_float(
-            "GEMINI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS
-        ),
         chat_max_history_messages=_read_positive_int(
             "CHAT_MAX_HISTORY_MESSAGES", DEFAULT_MAX_HISTORY_MESSAGES
         ),
         ai_internal_key=os.getenv("AI_INTERNAL_KEY", "").strip(),
+        ollama_base_url=os.getenv("OLLAMA_BASE_URL", "").strip()
+        or DEFAULT_OLLAMA_BASE_URL,
+        ollama_model=os.getenv("OLLAMA_MODEL", "").strip()
+        or DEFAULT_OLLAMA_MODEL,
+        ollama_timeout_seconds=_read_float(
+            "OLLAMA_TIMEOUT_SECONDS", DEFAULT_OLLAMA_TIMEOUT_SECONDS
+        ),
     )

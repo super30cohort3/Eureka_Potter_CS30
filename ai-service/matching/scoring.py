@@ -51,6 +51,19 @@ WORD_MATCH_FACTOR = 0.4
 TRACK_HINT_FACTOR = 0.25
 PROJECT_TRACK_HINT_FACTOR = 0.5
 
+# Relevance bands for the overall score (0-100).
+MATCH_STRENGTH_HIGH_MIN = 70
+MATCH_STRENGTH_MODERATE_MIN = 40
+
+
+def classify_match_strength(score: int) -> str:
+    """Map a score to high, moderate or low relevance."""
+    if score >= MATCH_STRENGTH_HIGH_MIN:
+        return "high"
+    if score >= MATCH_STRENGTH_MODERATE_MIN:
+        return "moderate"
+    return "low"
+
 # Signals that can award target-goal points. Each tuple is
 # (signal name, points). Each goal sums to at most TARGET_GOAL_WEIGHT.
 GOAL_SIGNAL_WEIGHTS: dict[str, tuple[tuple[str, int], ...]] = {
@@ -114,6 +127,8 @@ def _professor_known_tiers(
     words: set[str] = set()
     texts = [
         *professor.research_areas,
+        *professor.research_domains,
+        *professor.projects,
         professor.department_raw,
         professor.lab_name,
         *professor.tracks,
@@ -128,7 +143,11 @@ def _professor_known_tiers(
 def _professor_known_terms(professor: ProfessorInput) -> frozenset[str]:
     """Terms a student skill or project may share with the professor."""
     terms: set[str] = set()
-    for area in professor.research_areas:
+    for area in (
+        *professor.research_areas,
+        *professor.research_domains,
+        *professor.projects,
+    ):
         terms.update(text_terms(area))
     terms.update(text_terms(professor.department_raw))
     terms.update(text_terms(professor.lab_name))

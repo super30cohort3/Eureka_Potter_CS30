@@ -1231,6 +1231,28 @@ body.landing-cursor-active button { cursor: none; }
   white-space: pre-wrap;
   word-break: break-word;
 }
+.chat-bubble__text:has(.markdown-body) { white-space: normal; }
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body > :last-child { margin-bottom: 0; }
+.markdown-body p { margin: 0 0 8px; }
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  margin: 10px 0 6px;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.markdown-body ul,
+.markdown-body ol { margin: 0 0 8px; padding-left: 20px; }
+.markdown-body li { margin: 2px 0; }
+.markdown-body code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.07);
+  font-size: 12.5px;
+}
 .chat-bubble__model { font-size: 10px; color: var(--muted); }
 
 .chat-composer {

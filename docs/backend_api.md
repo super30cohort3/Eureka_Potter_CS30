@@ -135,12 +135,13 @@ If it doesn't, AI requests return 502 `ai_key_rejected`, not 401, because the us
 { "message": "How do I pick a topic?", "history": [{ "role": "user", "text": "Hi" }] }
 ```
 
+Express retrieves up to 5 relevant, non-stale professors from the database with keyword search
+(using `PROFESSOR_RETRIEVAL_LIMIT`, 1 to 8) and sends them as bounded context to `POST /ai/chat`.
+The context never includes email. If retrieval finds no records, chat still works and the model
+is told that no matching professor records were found. Retrieval errors are logged and chat
+continues without context.
+
 Returns `{ "data": { "reply": "...", "model": "..." } }`.
-
-### `POST /api/ai/roadmap`
-
-No body. Uses the saved profile, which needs at least one field from `academic_year` to `available_time`.
-Returns the AI service's `RoadmapResponse` in `data`.
 
 ### `POST /api/ai/match`
 
@@ -153,11 +154,31 @@ All fields are optional. `limit` is the number of matches to return, 1 to 50, de
 Returns the best match first:
 
 ```json
-{ "data": [{ "professor_id": "sha256:ab12...", "score": 87, "reason": "...", "professor": { "id": "sha256:ab12..." } }] }
+{ "data": [{ "professor_id": "sha256:ab12...", "score": 87, "match_strength": "high", "reason": "...", "professor": { "id": "sha256:ab12..." } }] }
 ```
 
+`match_strength` is `high` (70+), `moderate` (40-69) or `low` (below 40).
 `professor` is the full professor object. Every professor who passes the filters is ranked, up to 500.
 
-The AI service scores the professors with fixed rules in `ai-service/matching/`, so matching works without a
-Gemini key. The server sends `POST /ai/match` the profile and professors, sorts the scores and applies `limit`.
+The AI service scores the professors with fixed rules in `ai-service/matching/`, so matching works without an
+AI model or API key. The server sends `POST /ai/match` the profile and professors, sorts the scores and applies `limit`.
+
+### Database connection
+
+`DATABASE_URL` is the application database for users and auth. Set `DATABASE_SSL=true` when that
+database needs SSL.
+
+`PROFESSOR_DATABASE_URL` is the read-only professor database (for example Supabase). Set
+`PROFESSOR_DATABASE_SSL=true` when it needs SSL. When `PROFESSOR_DATABASE_URL` is empty, the
+server uses `DATABASE_URL` for professors too. Do not give a read-only professor role access to
+the `users` table.
+
+Set `PROFESSOR_RETRIEVAL_SOURCE=mock` to use the fixture file instead of PostgreSQL for chatbot
+retrieval.
+
+Known limitations of chatbot retrieval: it is keyword-based and does not rank by topic strength
+or country preference. A query about a topic in one country can return professors from another
+country, and a country-only match can appear when no strong topic match exists. The prompt tells
+the model to list a professor only when the record supports the topic.
+
 See the [AI service API](api_documentation.md) for that request and response.

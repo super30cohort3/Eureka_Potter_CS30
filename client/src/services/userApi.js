@@ -25,7 +25,7 @@ export const PROFILE_COMPLETION_FIELDS = [
   'available_time',
 ];
 
-export function hasRoadmapProfileData(user) {
+export function hasProfileData(user) {
   if (!user) return false;
   return PROFILE_COMPLETION_FIELDS.some((field) => {
     const val = user[field];

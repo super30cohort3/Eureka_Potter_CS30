@@ -8,7 +8,7 @@ from chatbot.schemas import ChatRequest, ChatResponse
 from chatbot.service import answer_chat
 from config import get_settings
 from services.auth import require_internal_key
-from services.gemini import GeminiClient, get_gemini_client
+from services.ollama import OllamaClient, get_ollama_client
 
 router = APIRouter(
     prefix="/ai",
@@ -20,11 +20,11 @@ router = APIRouter(
 @router.post("/chat", response_model=ChatResponse)
 def chat(
     request: ChatRequest,
-    gemini: GeminiClient = Depends(get_gemini_client),
+    ollama: OllamaClient = Depends(get_ollama_client),
 ) -> ChatResponse:
     settings = get_settings()
     return answer_chat(
         request,
-        gemini,
+        ollama,
         max_history_messages=settings.chat_max_history_messages,
     )

@@ -54,7 +54,7 @@ async function checkAiConnection() {
     return;
   }
   try {
-    // Matching nobody checks the key without calling Gemini.
+    // Matching nobody checks the key without calling the model.
     await callAi('/ai/match', { profile: {}, professors: [] });
     console.log('AI service connected');
   } catch (error) {

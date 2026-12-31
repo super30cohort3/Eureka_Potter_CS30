@@ -12,7 +12,6 @@ import {
   Menu,
   MessageCircle,
   Moon,
-  Route as RouteIcon,
   Sparkles,
   Sun,
   User,
@@ -35,7 +34,6 @@ const NAV_GROUPS = [
     label: 'AI Intelligence',
     items: [
       { to: '/ai/chat', label: 'Research AI Chatbot', icon: MessageCircle, accent: 'lavender' },
-      { to: '/ai/roadmap', label: 'Research Roadmap', icon: RouteIcon, accent: 'mint' },
       { to: '/ai/match', label: 'Smart Matching', icon: Sparkles, accent: 'pink' },
     ],
   },

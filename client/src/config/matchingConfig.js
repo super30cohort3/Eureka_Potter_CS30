@@ -1,45 +1,45 @@
 /**
- * Configurable thresholds for Smart Matching strength labels.
+ * Configurable thresholds for Smart Matching relevance labels.
  *
- * IMPORTANT: The backend API (POST /api/ai/match) returns a single overall
- * matching score (0–100) and one textual explanation per professor.
- * Do NOT add per-criterion percentage breakdowns here.
+ * The backend API (POST /api/ai/match) returns the overall score (0–100),
+ * a relevance band (`match_strength`: high, moderate or low) and one textual
+ * explanation per professor. Do NOT add per-criterion percentage breakdowns here.
  */
 export const MATCH_STRENGTH_THRESHOLDS = {
-  strongMin: 80, // >= 80%  -> Strong Match
-  goodMin: 60,   // 60–79%  -> Good Match
-  // < 60%       -> Partial Match
+  highMin: 70,     // >= 70%  -> High relevance (GREEN)
+  moderateMin: 40, // 40–69%  -> Moderate relevance (YELLOW)
+  // < 40%          -> Low relevance (GREY)
 };
 
 export const MATCH_STRENGTH_META = {
-  strong: {
-    key: 'strong',
-    label: 'Strong Match',
+  high: {
+    key: 'high',
+    label: 'High relevance',
     tone: 'mint',
-    color: '#2B7A4B',
+    color: '#2B7A4B', // GREEN
     trackColor: 'rgba(43, 122, 75, 0.16)',
   },
-  good: {
-    key: 'good',
-    label: 'Good Match',
-    tone: 'aqua',
-    color: '#1E6B8A',
-    trackColor: 'rgba(30, 107, 138, 0.16)',
+  moderate: {
+    key: 'moderate',
+    label: 'Moderate relevance',
+    tone: 'lemon',
+    color: '#B7791F', // YELLOW
+    trackColor: 'rgba(183, 121, 31, 0.16)',
   },
-  partial: {
-    key: 'partial',
-    label: 'Partial Match',
-    tone: 'peach',
-    color: '#A55E22',
-    trackColor: 'rgba(165, 94, 34, 0.16)',
+  low: {
+    key: 'low',
+    label: 'Low relevance',
+    tone: 'neutral',
+    color: '#6B7280', // GREY
+    trackColor: 'rgba(107, 114, 128, 0.16)',
   },
 };
 
 export function getMatchStrength(rawScore, thresholds = MATCH_STRENGTH_THRESHOLDS) {
   const score = clampScore(rawScore);
-  if (score >= thresholds.strongMin) return MATCH_STRENGTH_META.strong;
-  if (score >= thresholds.goodMin) return MATCH_STRENGTH_META.good;
-  return MATCH_STRENGTH_META.partial;
+  if (score >= thresholds.highMin) return MATCH_STRENGTH_META.high;
+  if (score >= thresholds.moderateMin) return MATCH_STRENGTH_META.moderate;
+  return MATCH_STRENGTH_META.low;
 }
 
 export function clampScore(value) {

@@ -20,7 +20,6 @@ router.get('/professors', requireAuth, validate(schemas.listProfessors, 'query')
 router.get('/professors/:id', requireAuth, professors.getOne);
 
 router.post('/ai/chat', requireAuth, validate(schemas.chat), aiLimiter, ai.chat);
-router.post('/ai/roadmap', requireAuth, aiLimiter, ai.roadmap);
 router.post('/ai/match', requireAuth, validate(schemas.match), aiLimiter, ai.match);
 
 module.exports = router;

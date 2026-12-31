@@ -41,7 +41,7 @@ const register = z.strictObject({
 
 const login = z.strictObject({ email, password: z.string().min(1).max(200) });
 
-// Limits match RoadmapRequest in ai-service/roadmap/schemas.py.
+// Limits match MatchProfile in ai-service/matching/schemas.py.
 const updateProfile = z
   .strictObject({
     name: requiredText(120).optional(),

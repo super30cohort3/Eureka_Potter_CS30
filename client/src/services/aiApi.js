@@ -21,22 +21,9 @@ export async function sendChatMessage({ message, history = [] }, signal) {
 }
 
 /**
- * POST /api/ai/roadmap
- * Request:  no body (uses saved user profile)
- * Response: { data: RoadmapResponse }
- */
-export async function generateResearchRoadmap(signal) {
-  const res = await apiRequest('/api/ai/roadmap', {
-    method: 'POST',
-    signal,
-  });
-  return res.data;
-}
-
-/**
  * POST /api/ai/match
  * Request:  { track?: 'CSE'|'AI_ML'|'ECE_EE', institution?: string, q?: string, limit?: number }
- * Response: { data: Array<{ professor_id: string, score: number, reason: string, professor: Professor }> }
+ * Response: { data: Array<{ professor_id: string, score: number, match_strength: 'high'|'moderate'|'low', reason: string, professor: Professor }> }
  */
 export async function getProfessorMatches({ track, institution, q, limit = 30 } = {}, signal) {
   const body = {};

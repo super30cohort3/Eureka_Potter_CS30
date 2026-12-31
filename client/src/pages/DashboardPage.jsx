@@ -10,7 +10,6 @@ import {
   FolderKanban,
   Landmark,
   MessageCircle,
-  Route as RouteIcon,
   Sparkles,
   User,
   Users,
@@ -18,7 +17,7 @@ import {
 import { Badge, PageHeader } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { listProfessors } from '../services/professorApi.js';
-import { getProfileCompletionPercent, hasRoadmapProfileData } from '../services/userApi.js';
+import { getProfileCompletionPercent, hasProfileData } from '../services/userApi.js';
 
 const AI_CARDS = [
   {
@@ -28,14 +27,6 @@ const AI_CARDS = [
     icon: MessageCircle,
     tone: 'lavender',
     tag: 'POST /api/ai/chat',
-  },
-  {
-    to: '/ai/roadmap',
-    title: 'Research Roadmap',
-    text: 'Generate a personalized timeline with skill gaps, domains, learning resources, and milestones.',
-    icon: RouteIcon,
-    tone: 'mint',
-    tag: 'POST /api/ai/roadmap',
   },
   {
     to: '/ai/match',
@@ -85,7 +76,7 @@ export function DashboardPage() {
   }, []);
 
   const completion = getProfileCompletionPercent(user);
-  const readyForAI = hasRoadmapProfileData(user);
+  const readyForAI = hasProfileData(user);
   const firstName = user?.name ? user.name.split(/\s+/)[0] : 'Researcher';
 
   return (
@@ -111,7 +102,7 @@ export function DashboardPage() {
           <div className="progress-bar" aria-hidden="true">
             <div className="progress-bar__fill" style={{ width: `${completion}%` }} />
           </div>
-          <small>{readyForAI ? 'Ready for Roadmap & Smart Matching' : 'Add at least 1 field to unlock AI tools'}</small>
+          <small>{readyForAI ? 'Ready for Smart Matching' : 'Add at least 1 field to unlock AI tools'}</small>
         </article>
 
         <article className="stat-card stat-card--aqua">
@@ -160,8 +151,8 @@ export function DashboardPage() {
             <Badge tone="peach">Recommended next step</Badge>
             <h3>Complete your research profile to power AI features</h3>
             <p>
-              Both the Research Roadmap and Smart Matching use your saved academic year, skills,
-              research interests, and target goal.
+              Smart Matching uses your saved academic year, skills, research interests,
+              and target goal.
             </p>
           </div>
           <Link to="/profile" className="btn-primary">

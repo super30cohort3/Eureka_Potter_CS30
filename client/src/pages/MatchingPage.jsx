@@ -21,7 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { getFriendlyErrorMessage } from '../services/api.js';
 import { loadProfessorMatches } from '../services/matchingService.js';
-import { hasRoadmapProfileData } from '../services/userApi.js';
+import { hasProfileData } from '../services/userApi.js';
 
 function OverallScoreRing({ score, strength, size = 76 }) {
   const strokeWidth = 7;
@@ -101,7 +101,7 @@ export function MatchingPage({ previewMode = false }) {
   const [error, setError] = useState('');
   const [selectedMatch, setSelectedMatch] = useState(null);
 
-  const profileReady = hasRoadmapProfileData(user);
+  const profileReady = hasProfileData(user);
 
   const runMatching = useCallback(
     async ({

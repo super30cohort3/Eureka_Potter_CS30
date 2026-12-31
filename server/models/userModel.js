@@ -1,6 +1,6 @@
 const pool = require('../config/database');
 
-// The nine fields that the AI service accepts in RoadmapRequest.
+// The nine profile fields used by Smart Matching.
 const AI_PROFILE_FIELDS = [
   'academic_year',
   'course_or_department',

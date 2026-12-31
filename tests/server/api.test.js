@@ -61,12 +61,14 @@ before(async () => {
 
   Object.assign(process.env, {
     DATABASE_URL: databaseUrl,
+    PROFESSOR_DATABASE_URL: '',
     JWT_SECRET: 'test-secret-that-is-long-enough-to-use',
     AI_SERVICE_URL: `http://127.0.0.1:${aiServer.address().port}`,
     AI_INTERNAL_KEY: AI_KEY,
     AI_SERVICE_TIMEOUT_SECONDS: '5',
     AUTH_RATE_LIMIT: '1000',
     AI_RATE_LIMIT: '4',
+    PROFESSOR_RETRIEVAL_SOURCE: 'mock',
   });
   pool = require('../../server/config/database');
   const app = require('../../server/app');
@@ -83,7 +85,7 @@ beforeEach(async () => {
 after(async () => {
   server?.close();
   aiServer?.close();
-  await pool?.end();
+  if (pool) await pool.closeAll();
 });
 
 test('register, log in and read the profile', async () => {
@@ -144,7 +146,7 @@ test('protected routes need a valid token of an existing user', async () => {
   }
   for (const [method, path] of [
     ['PATCH', '/api/users/me'], ['GET', '/api/professors'], ['GET', '/api/professors/x'],
-    ['POST', '/api/ai/chat'], ['POST', '/api/ai/roadmap'], ['POST', '/api/ai/match'],
+    ['POST', '/api/ai/chat'], ['POST', '/api/ai/match'],
   ]) {
     assert.equal((await call(method, path)).status, 401, `${method} ${path}`);
   }
@@ -199,23 +201,43 @@ test('lists, filters, searches and pages professors', async () => {
   assert.equal((await call('GET', '/api/professors/sha256:d', { token })).status, 404);
 });
 
-test('roadmap sends the nine profile fields and the internal key', async () => {
+test('roadmap endpoint is removed', async () => {
   const { token } = await signUp();
-  const empty = await call('POST', '/api/ai/roadmap', { token });
-  assert.deepEqual([empty.status, empty.body.code], [400, 'profile_incomplete']);
-  assert.equal(aiRequests.length, 0);
-
-  await call('PATCH', '/api/users/me', { token, body: { research_interests: ['Robotics'] } });
-  aiReply = { status: 200, body: { profile_summary: 'ok' } };
   const response = await call('POST', '/api/ai/roadmap', { token });
-  assert.deepEqual(response.body, { data: { profile_summary: 'ok' } });
-  assert.equal(aiRequests[0].path, '/ai/roadmap');
-  assert.equal(aiRequests[0].key, AI_KEY);
-  assert.deepEqual(aiRequests[0].body, {
-    academic_year: null, course_or_department: null, technical_skills: [], previous_projects: [],
-    research_interests: ['Robotics'], previous_research_experience: null, target_goal: null,
-    target_goal_details: null, available_time: null,
+  assert.deepEqual([response.status, response.body.code], [404, 'not_found']);
+});
+
+test('chat sends bounded professor context from retrieval and no email', async () => {
+  const { token } = await signUp();
+  aiReply = { status: 200, body: { reply: 'Grounded answer.', model: 'llama3.1:8b' } };
+  const response = await call('POST', '/api/ai/chat', {
+    token,
+    body: { message: 'Find professors working in computer vision in India' },
   });
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { data: { reply: 'Grounded answer.', model: 'llama3.1:8b' } });
+  assert.equal(aiRequests[0].path, '/ai/chat');
+  assert.equal(aiRequests[0].key, AI_KEY);
+  const sent = aiRequests[0].body;
+  assert.equal(sent.message, 'Find professors working in computer vision in India');
+  assert.ok(Array.isArray(sent.professors));
+  assert.ok(sent.professors.length > 0 && sent.professors.length <= 5);
+  for (const professor of sent.professors) {
+    assert.equal(typeof professor.name, 'string');
+    assert.equal('email' in professor, false);
+    assert.ok((professor.research_areas || []).length <= 5);
+  }
+});
+
+test('chat still works when retrieval finds no professors', async () => {
+  const { token } = await signUp('second@example.com');
+  aiReply = { status: 200, body: { reply: 'General answer.', model: 'llama3.1:8b' } };
+  const response = await call('POST', '/api/ai/chat', {
+    token,
+    body: { message: 'How do I write a literature review?' },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(aiRequests[0].body.professors, []);
 });
 
 test('match filters in the database, then ranks what the AI returns', async () => {

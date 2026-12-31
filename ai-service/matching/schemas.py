@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from roadmap.schemas import GoalType
+GoalType = Literal[
+    "publish_paper",
+    "research_internship",
+    "professor_collaboration",
+    "graduate_study",
+    "other",
+]
 
 MAX_PROFESSORS = 500
 MAX_SKILL_ITEMS = 50
@@ -17,6 +23,8 @@ MAX_INTEREST_ITEMS = 30
 MAX_INTEREST_LENGTH = 200
 MAX_RESEARCH_AREA_ITEMS = 50
 MAX_RESEARCH_AREA_LENGTH = 300
+MAX_CONTEXT_ITEMS = 50
+MAX_CONTEXT_ITEM_LENGTH = 1000
 
 
 def _clean_optional_text(value: str | None) -> str | None:
@@ -123,6 +131,10 @@ class ProfessorInput(BaseModel):
     research_areas: list[str] = Field(
         default_factory=list, max_length=MAX_RESEARCH_AREA_ITEMS
     )
+    research_domains: list[str] = Field(
+        default_factory=list, max_length=MAX_CONTEXT_ITEMS
+    )
+    projects: list[str] = Field(default_factory=list, max_length=MAX_CONTEXT_ITEMS)
     lab_name: str | None = Field(default=None, max_length=300)
     email: str | None = Field(default=None, max_length=320)
     profile_url: str | None = Field(default=None, max_length=2000)
@@ -133,6 +145,22 @@ class ProfessorInput(BaseModel):
     @classmethod
     def _null_list_to_empty(cls, value):
         return [] if value is None else value
+
+    @field_validator("research_domains", "projects", mode="before")
+    @classmethod
+    def _flatten_context_list(cls, value):
+        """Accept plain strings and JSONB project objects; drop anything else."""
+        if not isinstance(value, list):
+            return []
+        items: list[str] = []
+        for item in value:
+            if isinstance(item, str):
+                items.append(item)
+            elif isinstance(item, dict):
+                text = item.get("title") or item.get("name") or item.get("description")
+                if isinstance(text, str):
+                    items.append(text)
+        return items
 
     @field_validator(
         "full_name",
@@ -171,6 +199,15 @@ class ProfessorInput(BaseModel):
             label="research_areas",
         )
 
+    @field_validator("research_domains", "projects")
+    @classmethod
+    def _clean_context_items(cls, value: list[str]) -> list[str]:
+        return _clean_list(
+            value,
+            max_item_length=MAX_CONTEXT_ITEM_LENGTH,
+            label="context items",
+        )
+
 
 class MatchRequest(BaseModel):
     profile: MatchProfile
@@ -191,6 +228,7 @@ class MatchRequest(BaseModel):
 class MatchResult(BaseModel):
     professor_id: str
     score: int = Field(..., ge=0, le=100)
+    match_strength: Literal["high", "moderate", "low"]
     reason: str = Field(..., min_length=1, max_length=400)
 
 

@@ -9,7 +9,6 @@ from fastapi.responses import JSONResponse
 from chatbot.router import router as chatbot_router
 from config import get_settings
 from matching.router import router as matching_router
-from roadmap.router import router as roadmap_router
 from services.errors import AIServiceError
 
 logging.basicConfig(level=logging.INFO)
@@ -20,10 +19,11 @@ logger = logging.getLogger("eureka.ai")
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     logger.info(
-        "ai.startup model=%s timeout_seconds=%s gemini_api_key_configured=%s",
-        settings.gemini_model,
-        settings.gemini_timeout_seconds,
-        bool(settings.gemini_api_key),
+        "ai.startup chat_provider=ollama ollama_model=%s "
+        "ollama_timeout_seconds=%s ollama_base_url_configured=%s",
+        settings.ollama_model,
+        settings.ollama_timeout_seconds,
+        bool(settings.ollama_base_url),
     )
     yield
 
@@ -31,7 +31,6 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="ResearchConnect AI Service", lifespan=lifespan)
 
 app.include_router(chatbot_router)
-app.include_router(roadmap_router)
 app.include_router(matching_router)
 
 

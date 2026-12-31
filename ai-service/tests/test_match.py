@@ -608,7 +608,7 @@ def test_match_endpoint_full_contract_shape():
     body = response.json()
     assert isinstance(body, list) and len(body) == 1
     item = body[0]
-    assert set(item) == {"professor_id", "score", "reason"}
+    assert set(item) == {"professor_id", "score", "match_strength", "reason"}
     assert item["professor_id"] == "sha256:ab12"
     assert isinstance(item["score"], int)
     assert 0 <= item["score"] <= 100
@@ -749,10 +749,66 @@ def test_match_endpoint_rejects_invalid_input(payload):
     assert response.status_code == 422
 
 
-def test_match_endpoint_does_not_use_gemini(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_match_endpoint_does_not_use_ollama(monkeypatch):
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     response = _client().post(
         MATCH_URL,
         json={"profile": _profile(), "professors": [_professor()]},
     )
     assert response.status_code == 200
+
+
+def test_match_endpoint_returns_match_strength_bands():
+    def _match(profile, professor):
+        response = _client().post(
+            MATCH_URL, json={"profile": profile, "professors": [professor]}
+        )
+        assert response.status_code == 200
+        return response.json()[0]
+
+    base = _professor(id="p", research_areas=["Computer vision"], tracks=[], department_raw=None)
+    high = _match(
+        {
+            "research_interests": ["Computer vision"],
+            "course_or_department": "B.Tech CSE",
+            "target_goal": "research_internship",
+        },
+        {**base, "department_raw": "NITT CSE"},
+    )
+    moderate = _match({"research_interests": ["Computer vision"]}, base)
+    low = _match(
+        {"research_interests": ["Robotics"]},
+        {**base, "research_areas": ["Robotics"]},
+    )
+    assert high["score"] >= 70 and high["match_strength"] == "high"
+    assert 40 <= moderate["score"] < 70 and moderate["match_strength"] == "moderate"
+    assert low["score"] <= 55 and low["match_strength"] in {"low", "moderate"}
+    no_match = _match(
+        {"research_interests": ["Marine biology"]}, base
+    )
+    assert no_match["match_strength"] == "low"
+    assert all(item["reason"] for item in [high, moderate, low, no_match])
+
+
+def test_match_uses_research_domains_and_projects_for_skills():
+    response = _client().post(
+        MATCH_URL,
+        json={
+            "profile": {
+                "technical_skills": ["PyTorch"],
+                "research_interests": [],
+            },
+            "professors": [
+                _professor(
+                    research_areas=[],
+                    research_domains=["PyTorch"],
+                    tracks=[],
+                    department_raw=None,
+                )
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body[0]["score"] > 0
+    assert "PyTorch" in body[0]["reason"]

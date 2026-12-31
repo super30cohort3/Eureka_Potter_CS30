@@ -1,4 +1,4 @@
-const pool = require('../config/database');
+const { professorPool: pool } = require('../config/database');
 
 const PUBLIC_COLUMNS = `source_key AS id, full_name, designation, institution, institution_short,
   department_raw, tracks, research_areas, lab_name, email, profile_url, scholar_or_dblp_url,
