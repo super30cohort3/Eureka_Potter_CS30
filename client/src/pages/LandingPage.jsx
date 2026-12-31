@@ -133,16 +133,6 @@ export function LandingPage() {
   const [bulbLit, setBulbLit] = useState(false);
   const [logoRevealed, setLogoRevealed] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
-    listProfessors({ page: 1, limit: 7 }, controller.signal)
-      .then((result) => setFaculty(result.data.slice(0, 7)))
-      .catch((error) => { if (error?.name !== 'AbortError') setFacultyError(true); })
-      .finally(() => setFacultyLoading(false));
-    return () => controller.abort();
-  }, []);
-
-
-  useEffect(() => {
     document.body.classList.add('landing-cursor-active');
     const update = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
