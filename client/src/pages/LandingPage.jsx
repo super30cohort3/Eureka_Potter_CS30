@@ -116,9 +116,6 @@ function LandingHeader({ isAuthenticated }) {
         {links.map(([label, href]) => href.startsWith('#')
           ? <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>
           : <Link key={href} to={isAuthenticated ? href : '/login'} onClick={() => setOpen(false)}>{label}</Link>)}
-        <Link className="nav-cta" to={isAuthenticated ? '/professors' : '/register'} onClick={() => setOpen(false)}>
-          {isAuthenticated ? 'Explore EUREKA' : 'Join the ecosystem'} <ArrowUpRight size={15} />
-        </Link>
       </nav>
       <button className="menu-toggle" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation">{open ? <X /> : <Menu />}</button>
     </header>
@@ -127,7 +124,7 @@ function LandingHeader({ isAuthenticated }) {
 
 export function LandingPage() {
   const pageRef = useRef(null);
-  const { isAuthenticated, theme, toggleTheme } = useAuth();
+  const { isAuthenticated, theme } = useAuth();
   const [cursor, setCursor] = useState({ x: -100, y: -100 });
   const [cursorVisible, setCursorVisible] = useState(false);
   const [cursorOnAction, setCursorOnAction] = useState(false);
@@ -291,7 +288,7 @@ export function LandingPage() {
       </section>
 
       <footer className="site-footer section-shell">
-        <div className="potter-footer-brand"><BrandMark small /><span className="potter-footer-name">Potter.</span></div>
+        <div className="potter-footer-brand"><span className="potter-footer-name">Potter.</span></div>
         <p className="potter-incubation">Built under Startup Incubation Initiative in <strong>CodeSuper30</strong>.</p>
         <p className="potter-team">Arshini · Muskaan · Pooja · Radhika · Saina · Unnati</p>
       </footer>
