@@ -190,7 +190,7 @@ export function MatchingPage({ previewMode = false }) {
       <PageHeader
         kicker="AI intelligence"
         title="Smart Matching"
-        description="Personalized professor recommendations ranked by your overall match percentage."
+        description="Recommendations grouped by how closely your research interests and experience align."
         badge={
           source === 'mock' ? (
             <Badge tone="peach">Temporary mock data</Badge>
@@ -387,7 +387,7 @@ export function MatchingPage({ previewMode = false }) {
               {matches.length} Recommended {matches.length === 1 ? 'Professor' : 'Professors'}
             </h2>
             <p>
-              Ranked by overall match score ({source === 'mock' ? 'mock preview' : 'live API'}).
+              Ranked by research relevance ({source === 'mock' ? 'mock preview' : 'live API'}).
             </p>
           </div>
 
@@ -415,28 +415,7 @@ export function MatchingPage({ previewMode = false }) {
                         {prof.institution || prof.institution_short}
                       </p>
                     </div>
-                    <OverallScoreRing score={score} strength={strength} />
-                  </div>
-
-                  {/* Single overall progress bar (no per-criterion sub-scores) */}
-                  <div className="overall-bar-wrap">
-                    <div className="overall-bar-wrap__meta">
-                      <span>Overall match</span>
-                      <strong>{score}%</strong>
-                    </div>
-                    <div
-                      className="overall-bar"
-                      role="progressbar"
-                      aria-valuenow={score}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-label={`Overall match ${score} percent`}
-                    >
-                      <div
-                        className="overall-bar__fill"
-                        style={{ width: `${score}%`, background: strength.color }}
-                      />
-                    </div>
+                    <div className={`match-fit-label match-fit-label--${strength.label.toLowerCase()}`}>{strength.label} fit</div>
                   </div>
 
                   {item.reason && (
@@ -526,21 +505,7 @@ export function MatchingPage({ previewMode = false }) {
       >
         {selectedMatch && selectedProf && (
           <div className="detail-stack">
-            <div className="modal-match-summary">
-              <OverallScoreRing score={selectedScore} strength={selectedStrength} size={72} />
-              <div className="modal-match-summary__copy">
-                <div className="chip-row">
-                  <Badge tone={selectedStrength.tone}>{selectedStrength.label}</Badge>
-                  {source === 'mock' && <Badge tone="peach">Mock preview</Badge>}
-                  {selectedProf.accepting_students === true && (
-                    <Badge tone="mint">Accepting students</Badge>
-                  )}
-                </div>
-                <p>
-                  <strong>{selectedScore}% overall match</strong>
-                </p>
-              </div>
-            </div>
+            <div className="modal-match-summary"><Badge tone={selectedStrength.tone}>{selectedStrength.label} fit</Badge>{source === 'mock' && <Badge tone="peach">Mock preview</Badge>}{selectedProf.accepting_students === true && <Badge tone="mint">Accepting students</Badge>}</div>
 
             {selectedMatch.reason && (
               <div className="match-reason">
