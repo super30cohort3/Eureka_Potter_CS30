@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BookOpen, Building2, LogOut, Menu, MessageCircle, Moon, Sparkles, Sun, UserRound, Users, X } from 'lucide-react';
+import { BookOpen, Building2, LogOut, Menu, Moon, Sun, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { BrandMark } from './BrandMark.jsx';
 import { ChatbotWidget } from './ChatbotWidget.jsx';
 
 const NAV_ITEMS = [
   { to: '/professors', label: 'Professors', icon: Users },
-  { to: '/institutions', label: 'Institutes', icon: Building2 },
+  { to: '/institutions', label: 'Institutions', icon: Building2 },
   { to: '/projects', label: 'Opportunities', icon: BookOpen },
-  { to: '/profile', label: 'My Profile', icon: UserRound },
 ];
 
 export function AppLayout() {
